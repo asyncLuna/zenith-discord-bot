@@ -23,7 +23,7 @@ public class MemberOfTheWeekRotationJob implements Job {
                 context.getFireTime());
 
         try {
-            roundService.rotateRound().block(Duration.ofMinutes(2));
+            roundService.rotateRounds().block(Duration.ofMinutes(2));
 
             log.info("Member of the Week Quartz job completed");
         } catch (Exception exception) {

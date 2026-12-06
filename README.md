@@ -134,16 +134,15 @@ The application reads secrets and connection details from environment variables:
 | `SENTRY_SEND_DEFAULT_PII` | No | Whether Sentry may send default PII; defaults to `false`. |
 | `SENTRY_LOGS_ENABLED` | No | Whether Sentry log collection is enabled. |
 
-Member of the Week settings are under `zenith.member-of-the-week` in `src/main/resources/application.yaml` and can be overridden with Spring configuration properties.
+Member of the Week's scheduling settings are under `zenith.member-of-the-week` in `src/main/resources/application.yaml` and can be overridden with Spring configuration properties. Server channel and role IDs are stored per guild in MongoDB and managed with the administrator-only `/settings` command.
 
 | Property | Default | Description |
 | --- | --- | --- |
-| `guild-id` | configured in `application.yaml` | Guild used by the scheduled voting workflow. |
-| `role-id` | configured in `application.yaml` | Role assigned to the current Member of the Week winner. |
-| `voting-notification-role-id` | `1526317499862356018` | Role pinged when a voting round opens; leave blank to disable the ping. |
 | `timezone` | `Europe/Warsaw` | Time zone used for scheduling and display. |
 | `cron` | `0 0 18 ? * MON` | Opens a round on Mondays at 18:00. |
 | `voting-duration` | `24h` | Duration of an automatic voting round. |
+
+Run `/settings member_of_the_week` to configure the voting channel, vote-log channel, winner role, and optional voting-notification role. Configure confession publishing/log channels with `/settings confessions`, and the moderation log channel with `/settings moderation`. The bot does not assume default channels or roles: scheduled voting starts only in guilds with a configured voting channel, and unset optional log/role settings suppress those actions. `/settings view` shows the current per-guild configuration.
 
 Do not commit `.env` files, bot tokens, database passwords, or Sentry DSNs.
 

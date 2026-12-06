@@ -177,29 +177,35 @@ public class MemberOfTheWeekCommand implements BotCommand {
     }
 
     private Mono<?> pause(CommandContext ctx) {
-        return roundService.pauseVoting().then(ctx.editReply(ctx.localize("member_of_the_week.paused")));
+        return roundService.pauseVoting(guildId(ctx)).then(ctx.editReply(ctx.localize("member_of_the_week.paused")));
     }
 
     private Mono<?> unpause(CommandContext ctx) {
-        return roundService.unpauseVoting().then(ctx.editReply(ctx.localize("member_of_the_week.unpaused")));
+        return roundService
+                .unpauseVoting(guildId(ctx))
+                .then(ctx.editReply(ctx.localize("member_of_the_week.unpaused")));
     }
 
     private Mono<?> open(CommandContext ctx) {
         return roundService
-                .isPaused()
+                .hasVotingChannel(guildId(ctx))
+                .filter(Boolean::booleanValue)
+                .switchIfEmpty(Mono.error(
+                        new CommandException(ctx.localize("member_of_the_week.error.channel_not_configured"))))
+                .then(roundService.isPaused(guildId(ctx)))
                 .flatMap(paused -> paused
                         ? Mono.error(new CommandException(ctx.localize("member_of_the_week.error.paused")))
-                        : roundService.getCurrentRound())
+                        : roundService.getCurrentRound(guildId(ctx)))
                 .flatMap(round -> Mono.error(
                         new CommandException(ctx.localize("member_of_the_week.error.already_open", round.getId()))))
                 .switchIfEmpty(roundService
-                        .openRound()
+                        .openRound(guildId(ctx))
                         .flatMap(round -> ctx.editReply(ctx.localize("member_of_the_week.opened", round.getId()))));
     }
 
     private Mono<?> close(CommandContext ctx) {
         return roundService
-                .closeCurrentRound()
+                .closeCurrentRound(guildId(ctx))
                 .flatMap(round -> ctx.editReply(ctx.localize("member_of_the_week.closed", round.getId())))
                 .switchIfEmpty(
                         Mono.error(new CommandException(ctx.localize("member_of_the_week.error.no_open_round"))));
@@ -207,13 +213,17 @@ public class MemberOfTheWeekCommand implements BotCommand {
 
     private Mono<?> rotate(CommandContext ctx) {
         return roundService
-                .rotateRound()
+                .hasVotingChannel(guildId(ctx))
+                .filter(Boolean::booleanValue)
+                .switchIfEmpty(Mono.error(
+                        new CommandException(ctx.localize("member_of_the_week.error.channel_not_configured"))))
+                .then(roundService.rotateRound(guildId(ctx)))
                 .flatMap(round -> ctx.editReply(ctx.localize("member_of_the_week.rotated", round.getId())));
     }
 
     private Mono<?> status(CommandContext ctx) {
         return roundService
-                .getCurrentRound()
+                .getCurrentRound(guildId(ctx))
                 .flatMap(round -> ctx.editReply(formatStatus(ctx, round)))
                 .switchIfEmpty(
                         Mono.error(new CommandException(ctx.localize("member_of_the_week.error.no_open_round"))));
@@ -230,5 +240,13 @@ public class MemberOfTheWeekCommand implements BotCommand {
 
     private boolean hasSubcommand(CommandContext ctx, String name) {
         return ctx.getEvent().getOption(name).isPresent();
+    }
+
+    private String guildId(CommandContext ctx) {
+        return ctx.getEvent()
+                .getInteraction()
+                .getGuildId()
+                .map(Snowflake::asString)
+                .orElse("");
     }
 }

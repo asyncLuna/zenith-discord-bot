@@ -30,7 +30,7 @@ import reactor.core.publisher.Mono;
         type = ApplicationCommandOption.Type.SUB_COMMAND)
 @CommandOption(
         name = "confessions",
-        description = "Enable or disable confession submissions.",
+        description = "Configure confession submissions and channels.",
         type = ApplicationCommandOption.Type.SUB_COMMAND,
         subCommands = {
             @SubCommand(
@@ -48,7 +48,7 @@ import reactor.core.publisher.Mono;
         })
 @CommandOption(
         name = "member_of_the_week",
-        description = "Pause or resume Member of the Week voting.",
+        description = "Configure Member of the Week voting, channels, and roles.",
         type = ApplicationCommandOption.Type.SUB_COMMAND,
         subCommands = {
             @SubCommand(
@@ -62,7 +62,15 @@ import reactor.core.publisher.Mono;
             @SubCommand(
                     name = "log_channel",
                     description = "Channel where Member of the Week votes are logged.",
-                    type = ApplicationCommandOption.Type.CHANNEL)
+                    type = ApplicationCommandOption.Type.CHANNEL),
+            @SubCommand(
+                    name = "role",
+                    description = "Role assigned to the Member of the Week winner.",
+                    type = ApplicationCommandOption.Type.ROLE),
+            @SubCommand(
+                    name = "voting_notification_role",
+                    description = "Role pinged when a voting round opens.",
+                    type = ApplicationCommandOption.Type.ROLE)
         })
 @CommandOption(
         name = "moderation",
@@ -131,6 +139,14 @@ public class SettingsCommand implements BotCommand {
                                 formatChannel(settings.getMemberOfTheWeekLogChannelId()),
                                 true)
                         .addField(
+                                ctx.localize("settings.view.member_of_the_week_role"),
+                                formatRole(settings.getMemberOfTheWeekRoleId()),
+                                true)
+                        .addField(
+                                ctx.localize("settings.view.member_of_the_week_voting_notification_role"),
+                                formatRole(settings.getMemberOfTheWeekVotingNotificationRoleId()),
+                                true)
+                        .addField(
                                 ctx.localize("settings.view.moderation_log_channel"),
                                 formatChannel(settings.getModerationLogChannelId()),
                                 true)
@@ -160,15 +176,21 @@ public class SettingsCommand implements BotCommand {
         boolean paused = ctx.getOptionAsBoolean("paused").orElse(false);
         String channelId = getChannelId(ctx, "channel");
         String logChannelId = getChannelId(ctx, "log_channel");
+        String roleId = getRoleId(ctx, "role");
+        String votingNotificationRoleId = getRoleId(ctx, "voting_notification_role");
 
         return update(guildId, settings -> {
                     if (hasPaused) settings.setMemberOfTheWeekPaused(paused);
                     if (channelId != null) settings.setMemberOfTheWeekChannelId(channelId);
                     if (logChannelId != null) settings.setMemberOfTheWeekLogChannelId(logChannelId);
+                    if (roleId != null) settings.setMemberOfTheWeekRoleId(roleId);
+                    if (votingNotificationRoleId != null) {
+                        settings.setMemberOfTheWeekVotingNotificationRoleId(votingNotificationRoleId);
+                    }
                 })
                 .then(ctx.editReply(
-                        channelId != null || logChannelId != null
-                                ? ctx.localize("settings.channels.updated")
+                        channelId != null || logChannelId != null || roleId != null || votingNotificationRoleId != null
+                                ? ctx.localize("settings.member_of_the_week.updated")
                                 : ctx.localize(
                                         paused
                                                 ? "settings.member_of_the_week.paused"
@@ -206,7 +228,15 @@ public class SettingsCommand implements BotCommand {
         return ctx.getOptionAsSnowflake(optionName).map(Snowflake::asString).orElse(null);
     }
 
+    private String getRoleId(CommandContext ctx, String optionName) {
+        return ctx.getOptionAsSnowflake(optionName).map(Snowflake::asString).orElse(null);
+    }
+
     private String formatChannel(String channelId) {
         return channelId == null || channelId.isBlank() ? "-" : "<#" + channelId + ">";
+    }
+
+    private String formatRole(String roleId) {
+        return roleId == null || roleId.isBlank() ? "-" : "<@&" + roleId + ">";
     }
 }

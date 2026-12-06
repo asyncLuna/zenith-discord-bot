@@ -102,28 +102,19 @@ public class ConfessionModalListener implements EventListener<ModalSubmitInterac
                         .collectList()
                         .flatMap(channels -> {
                             TextChannel confessionsChannel = channels.stream()
-                                    .filter(channel -> matchesConfiguredChannel(
-                                            channel, settings.getConfessionsChannelId(), "confessions"))
+                                    .filter(channel ->
+                                            matchesConfiguredChannel(channel, settings.getConfessionsChannelId()))
                                     .findFirst()
                                     .orElse(null);
 
                             TextChannel logChannel = channels.stream()
-                                    .filter(channel -> channel.getName().equalsIgnoreCase("confessionsÃ¯Â¹â€™log"))
+                                    .filter(channel ->
+                                            matchesConfiguredChannel(channel, settings.getConfessionsLogChannelId()))
                                     .findFirst()
                                     .orElse(null);
 
                             if (confessionsChannel == null) {
                                 return Mono.error(new IllegalStateException("Confessions channel was not found."));
-                            }
-
-                            if (settings.getConfessionsLogChannelId() != null
-                                    && !settings.getConfessionsLogChannelId().isBlank()) {
-                                logChannel = channels.stream()
-                                        .filter(channel -> channel.getId()
-                                                .asString()
-                                                .equals(settings.getConfessionsLogChannelId()))
-                                        .findFirst()
-                                        .orElse(null);
                             }
 
                             EmbedCreateSpec.Builder publicEmbedBuilder = EmbedCreateSpec.builder()
@@ -234,7 +225,7 @@ public class ConfessionModalListener implements EventListener<ModalSubmitInterac
 
                             Mono<Void> sendPublic =
                                     channel.createMessage(replyEmbed).then();
-                            return findLogChannel(event)
+                            return findLogChannel(event, settings)
                                     .flatMap(logChannel -> logChannel
                                             .createMessage(EmbedCreateSpec.builder()
                                                     .title(i18nManager.localize("confessions.reply.log.title", locale))
@@ -266,7 +257,7 @@ public class ConfessionModalListener implements EventListener<ModalSubmitInterac
     private Mono<TextChannel> findLogChannel(ModalSubmitInteractionEvent event, GuildSettings settings) {
         String configuredChannelId = settings.getConfessionsLogChannelId();
         if (configuredChannelId == null || configuredChannelId.isBlank()) {
-            return findLogChannel(event);
+            return Mono.empty();
         }
 
         return event.getInteraction()
@@ -278,19 +269,9 @@ public class ConfessionModalListener implements EventListener<ModalSubmitInterac
                 .next();
     }
 
-    private Mono<TextChannel> findLogChannel(ModalSubmitInteractionEvent event) {
-        return event.getInteraction()
-                .getGuild()
-                .flatMapMany(guild -> guild.getChannels())
-                .filter(channel -> channel instanceof TextChannel)
-                .cast(TextChannel.class)
-                .filter(channel -> channel.getName().equalsIgnoreCase("confessionsÃ¯Â¹â€™log"))
-                .next();
-    }
-
-    private boolean matchesConfiguredChannel(TextChannel channel, String configuredChannelId, String fallbackName) {
-        return configuredChannelId != null && !configuredChannelId.isBlank()
-                ? channel.getId().asString().equals(configuredChannelId)
-                : channel.getName().equalsIgnoreCase(fallbackName);
+    private boolean matchesConfiguredChannel(TextChannel channel, String configuredChannelId) {
+        return configuredChannelId != null
+                && !configuredChannelId.isBlank()
+                && channel.getId().asString().equals(configuredChannelId);
     }
 }

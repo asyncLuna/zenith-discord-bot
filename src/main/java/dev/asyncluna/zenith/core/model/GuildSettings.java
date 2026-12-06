@@ -33,5 +33,7 @@ public class GuildSettings {
     private String confessionsLogChannelId;
     private String memberOfTheWeekChannelId;
     private String memberOfTheWeekLogChannelId;
+    private String memberOfTheWeekRoleId;
+    private String memberOfTheWeekVotingNotificationRoleId;
     private String moderationLogChannelId;
 }

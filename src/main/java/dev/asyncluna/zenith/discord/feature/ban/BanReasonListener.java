@@ -21,7 +21,6 @@ import reactor.core.publisher.Mono;
 @Slf4j
 @RequiredArgsConstructor
 public class BanReasonListener implements EventListener<BanEvent> {
-    private static final Snowflake MOD_CHANNEL_ID = Snowflake.of("1520157330946261202");
     private static final String DEFAULT_BAN_REASON = "No reason provided";
     private final GuildSettingsProvider guildSettingsProvider;
     private final I18nManager i18nManager;
@@ -76,8 +75,8 @@ public class BanReasonListener implements EventListener<BanEvent> {
 
                         if (isMissingReason(entry.getReason().orElse(null))) {
                             log.info(
-                                    "Ban reason missing/default, preparing reminder | channelId={} | bannedUser={}",
-                                    MOD_CHANNEL_ID.asString(),
+                                    "Ban reason missing/default, preparing reminder | guild={} | bannedUser={}",
+                                    part.getGuildId().asString(),
                                     event.getUser().getId().asString());
 
                             return entry.getResponsibleUserId()
@@ -85,13 +84,18 @@ public class BanReasonListener implements EventListener<BanEvent> {
                                             .doOnNext(guild -> logReminderSend(guild, responsible))
                                             .flatMap(guild -> guildSettingsProvider
                                                     .get(part.getGuildId().asString())
-                                                    .map(settings -> settings.getModerationLogChannelId() == null
-                                                                    || settings.getModerationLogChannelId()
-                                                                            .isBlank()
-                                                            ? MOD_CHANNEL_ID
-                                                            : Snowflake.of(settings.getModerationLogChannelId()))
-                                                    .flatMap(guild::getChannelById))
-                                            .cast(TextChannel.class)
+                                                    .flatMap(settings -> {
+                                                        String channelId = settings.getModerationLogChannelId();
+                                                        if (channelId == null || channelId.isBlank()) {
+                                                            log.warn(
+                                                                    "Moderation log channel is not configured | guildId={}",
+                                                                    part.getGuildId()
+                                                                            .asString());
+                                                            return Mono.empty();
+                                                        }
+                                                        return guild.getChannelById(Snowflake.of(channelId))
+                                                                .ofType(TextChannel.class);
+                                                    }))
                                             .doOnNext(this::logReminderChannelResolved)
                                             .flatMap(channel -> guildSettingsProvider
                                                     .get(part.getGuildId().asString())
@@ -159,9 +163,8 @@ public class BanReasonListener implements EventListener<BanEvent> {
 
     private void logReminderSend(discord4j.core.object.entity.Guild guild, Snowflake moderatorId) {
         log.info(
-                "Sending reminder to channel | guild={} | channelId={} | moderator={}",
+                "Preparing moderation reminder | guild={} | moderator={}",
                 guild.getId().asString(),
-                MOD_CHANNEL_ID.asString(),
                 moderatorId.asString());
     }
 

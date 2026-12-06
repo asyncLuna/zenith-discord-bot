@@ -3,7 +3,6 @@ package dev.asyncluna.zenith.memberoftheweek;
 import dev.asyncluna.zenith.core.model.GuildSettings;
 import dev.asyncluna.zenith.core.repository.GuildSettingsRepository;
 import dev.asyncluna.zenith.discord.util.EmbedUtils;
-import dev.asyncluna.zenith.memberoftheweek.config.MemberOfTheWeekProperties;
 import dev.asyncluna.zenith.memberoftheweek.model.MemberOfTheWeekVote;
 import discord4j.common.util.Snowflake;
 import discord4j.core.GatewayDiscordClient;
@@ -22,15 +21,13 @@ import reactor.core.publisher.Mono;
 @Slf4j
 public class MemberOfTheWeekDiscordNotifier {
     private final GatewayDiscordClient gatewayDiscordClient;
-    private final MemberOfTheWeekProperties properties;
     private final GuildSettingsRepository guildSettingsRepository;
 
     public Mono<Void> sendVoteLog(MemberOfTheWeekVote vote) {
         return guildSettingsRepository
-                .findById(properties.guildId())
+                .findById(vote.getGuildId())
                 .map(GuildSettings::getMemberOfTheWeekLogChannelId)
                 .filter(channelId -> channelId != null && !channelId.isBlank())
-                .defaultIfEmpty(properties.logChannelId())
                 .flatMap(channelId -> sendVoteLog(vote, channelId));
     }
 

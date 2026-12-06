@@ -13,5 +13,7 @@ public interface MemberOfTheWeekRoundRepository extends ReactiveMongoRepository<
 
     Mono<MemberOfTheWeekRound> findByIdAndGuildId(String id, String guildId);
 
+    Flux<MemberOfTheWeekRound> findByStatus(MemberOfTheWeekRoundStatus status);
+
     Flux<MemberOfTheWeekRound> findByGuildIdOrderByStartsAtDesc(String guildId);
 }

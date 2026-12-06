@@ -2,7 +2,6 @@ package dev.asyncluna.zenith.memberoftheweek;
 
 import dev.asyncluna.zenith.core.i18n.I18nManager;
 import dev.asyncluna.zenith.discord.util.EmbedUtils;
-import dev.asyncluna.zenith.memberoftheweek.config.MemberOfTheWeekProperties;
 import dev.asyncluna.zenith.memberoftheweek.model.MemberOfTheWeekRound;
 import dev.asyncluna.zenith.memberoftheweek.model.MemberOfTheWeekVoteCount;
 import discord4j.common.util.Snowflake;
@@ -24,10 +23,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MemberOfTheWeekMessageFactory {
     private final I18nManager i18nManager;
-    private final MemberOfTheWeekProperties properties;
     private final Clock memberOfTheWeekClock;
 
-    public MessageCreateSpec createVotingMessage(MemberOfTheWeekRound round, Locale locale) {
+    public MessageCreateSpec createVotingMessage(MemberOfTheWeekRound round, Locale locale, String notificationRoleId) {
         SelectMenu selectMenu = SelectMenu.ofUser(
                         MemberOfTheWeekRoundService.COMPONENT_ID_PREFIX + round.getId(), Collections.emptyList())
                 .withPlaceholder(i18nManager.localize("member_of_the_week.select_member", locale))
@@ -37,7 +35,7 @@ public class MemberOfTheWeekMessageFactory {
         MessageCreateSpec.Builder message = MessageCreateSpec.builder()
                 .addEmbed(createVotingEmbed(round, locale))
                 .addComponent(ActionRow.of(selectMenu));
-        addRoleMention(message);
+        addRoleMention(message, notificationRoleId);
         return message.build();
     }
 
@@ -72,12 +70,11 @@ public class MemberOfTheWeekMessageFactory {
         return message.build();
     }
 
-    private void addRoleMention(MessageCreateSpec.Builder message) {
-        if (properties.votingNotificationRoleId() == null
-                || properties.votingNotificationRoleId().isBlank()) {
+    private void addRoleMention(MessageCreateSpec.Builder message, String notificationRoleId) {
+        if (notificationRoleId == null || notificationRoleId.isBlank()) {
             return;
         }
-        Snowflake roleId = Snowflake.of(properties.votingNotificationRoleId());
+        Snowflake roleId = Snowflake.of(notificationRoleId);
         message.content("<@&" + roleId.asString() + ">")
                 .allowedMentions(AllowedMentions.builder().allowRole(roleId).build());
     }

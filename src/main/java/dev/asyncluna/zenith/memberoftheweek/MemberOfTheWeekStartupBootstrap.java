@@ -1,5 +1,7 @@
 package dev.asyncluna.zenith.memberoftheweek;
 
+import dev.asyncluna.zenith.core.model.GuildSettings;
+import dev.asyncluna.zenith.core.repository.GuildSettingsRepository;
 import dev.asyncluna.zenith.memberoftheweek.config.MemberOfTheWeekProperties;
 import dev.asyncluna.zenith.memberoftheweek.model.MemberOfTheWeekRound;
 import dev.asyncluna.zenith.memberoftheweek.model.MemberOfTheWeekRoundStatus;
@@ -8,6 +10,7 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -23,6 +26,7 @@ import reactor.core.publisher.Mono;
 public class MemberOfTheWeekStartupBootstrap {
     private final MemberOfTheWeekProperties properties;
     private final MemberOfTheWeekRoundRepository roundRepository;
+    private final GuildSettingsRepository guildSettingsRepository;
     private final MemberOfTheWeekRoundService roundService;
     private final Clock memberOfTheWeekClock;
 
@@ -30,10 +34,33 @@ public class MemberOfTheWeekStartupBootstrap {
     public void initializeVotingRound() {
         log.info("Checking for an active Member of the Week voting round");
 
-        findLatestOpenRound()
-                .flatMap(this::handleExistingRound)
-                .switchIfEmpty(Mono.defer(this::openRoundIfRequired))
-                .doOnNext(this::logStartupCompletion)
+        roundRepository
+                .findByStatus(MemberOfTheWeekRoundStatus.OPEN)
+                .collectMap(MemberOfTheWeekRound::getGuildId, Function.identity())
+                .flatMapMany(openRounds -> reactor.core.publisher.Flux.fromIterable(openRounds.values())
+                        .concatMap(round -> handleExistingRound(round)
+                                .doOnNext(this::logStartupCompletion)
+                                .onErrorResume(error -> {
+                                    log.error(
+                                            "Failed to initialize Member of the Week guild | guildId={}",
+                                            round.getGuildId(),
+                                            error);
+                                    return Mono.empty();
+                                }))
+                        .thenMany(guildSettingsRepository
+                                .findAll()
+                                .filter(this::hasVotingChannel)
+                                .filter(settings -> !openRounds.containsKey(settings.getId()))
+                                .concatMap(settings -> openRoundIfRequired(settings.getId())
+                                        .doOnNext(this::logStartupCompletion)
+                                        .onErrorResume(error -> {
+                                            log.error(
+                                                    "Failed to initialize Member of the Week guild | guildId={}",
+                                                    settings.getId(),
+                                                    error);
+                                            return Mono.empty();
+                                        }))))
+                .then()
                 .doOnError(this::logInitializationFailure)
                 .subscribe();
     }
@@ -42,19 +69,14 @@ public class MemberOfTheWeekStartupBootstrap {
         log.error("Failed to initialize Member of the Week voting", error);
     }
 
-    private Mono<MemberOfTheWeekRound> findLatestOpenRound() {
-        return roundRepository.findFirstByGuildIdAndStatusOrderByStartsAtDesc(
-                properties.guildId(), MemberOfTheWeekRoundStatus.OPEN);
-    }
-
-    private Mono<MemberOfTheWeekRound> openRoundIfRequired() {
+    private Mono<MemberOfTheWeekRound> openRoundIfRequired(String guildId) {
         if (!isMonday()) {
             log.info("No open Member of the Week round found; waiting until Monday to open one");
             return Mono.empty();
         }
 
         log.info("No open Member of the Week round found on Monday; opening one now");
-        return roundService.openInitialRound();
+        return roundService.openInitialRound(guildId);
     }
 
     private Mono<MemberOfTheWeekRound> handleExistingRound(MemberOfTheWeekRound round) {
@@ -78,15 +100,23 @@ public class MemberOfTheWeekStartupBootstrap {
     private Mono<MemberOfTheWeekRound> handleExpiredRound(MemberOfTheWeekRound round) {
         log.info(
                 "Open Member of the Week round has expired | roundId={} | endsAt={}", round.getId(), round.getEndsAt());
-        if (isMonday()) {
-            log.info("Rotating expired Member of the Week round on Monday | roundId={}", round.getId());
-            return roundService.rotateRound();
-        }
+        return roundService.hasVotingChannel(round.getGuildId()).flatMap(configured -> {
+            if (isMonday() && configured) {
+                log.info("Rotating expired Member of the Week round on Monday | roundId={}", round.getId());
+                return roundService.rotateRound(round.getGuildId());
+            }
 
-        log.info(
-                "Closing expired Member of the Week round without opening a replacement before Monday | roundId={}",
-                round.getId());
-        return roundService.closeCurrentRound();
+            log.info(
+                    "Closing expired Member of the Week round without opening a replacement | roundId={}",
+                    round.getId());
+            return roundService.closeCurrentRound(round.getGuildId());
+        });
+    }
+
+    private boolean hasVotingChannel(GuildSettings settings) {
+        return settings.getId() != null
+                && settings.getMemberOfTheWeekChannelId() != null
+                && !settings.getMemberOfTheWeekChannelId().isBlank();
     }
 
     private void logStartupCompletion(MemberOfTheWeekRound round) {

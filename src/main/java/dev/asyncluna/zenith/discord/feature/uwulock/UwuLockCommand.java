@@ -8,6 +8,7 @@ import dev.asyncluna.zenith.discord.command.CommandContext;
 import dev.asyncluna.zenith.discord.command.CommandException;
 import dev.asyncluna.zenith.discord.command.CommandOption;
 import dev.asyncluna.zenith.discord.command.SubCommand;
+import dev.asyncluna.zenith.discord.settings.GuildSettingsProvider;
 import discord4j.common.util.Snowflake;
 import discord4j.core.object.command.ApplicationCommandOption;
 import discord4j.core.spec.EmbedCreateSpec;
@@ -50,37 +51,51 @@ import reactor.core.publisher.Mono;
         type = ApplicationCommandOption.Type.SUB_COMMAND)
 public class UwuLockCommand implements BotCommand {
     private static final Color EMBED_COLOR = Color.of(0x36393f);
-    private static final Snowflake MEMBER_OF_THE_WEEK_ROLE = Snowflake.of("1572567577346056202");
 
     private final UwuLockService uwuLockService;
+    private final GuildSettingsProvider guildSettingsProvider;
 
     @Override
     public Mono<?> handle(CommandContext ctx) {
-        return hasAdminOrMemberOfTheWeekRole(ctx).flatMap(authorized -> {
-            if (!authorized) {
-                return Mono.error(new CommandException(ctx.localize("uwulock.error.unauthorized")));
-            }
+        String guildId = ctx.getEvent()
+                .getInteraction()
+                .getGuildId()
+                .map(Snowflake::asString)
+                .orElse("");
+        return guildSettingsProvider.get(guildId).flatMap(settings -> hasAdminOrMemberOfTheWeekRole(
+                        ctx, settings.getMemberOfTheWeekRoleId())
+                .flatMap(authorized -> {
+                    if (!authorized) {
+                        return Mono.error(new CommandException(ctx.localize("uwulock.error.unauthorized")));
+                    }
 
-            boolean hasApply = ctx.getEvent().getOption("apply").isPresent();
-            boolean hasRemove = ctx.getEvent().getOption("remove").isPresent();
-            boolean hasList = ctx.getEvent().getOption("list").isPresent();
+                    boolean hasApply = ctx.getEvent().getOption("apply").isPresent();
+                    boolean hasRemove = ctx.getEvent().getOption("remove").isPresent();
+                    boolean hasList = ctx.getEvent().getOption("list").isPresent();
 
-            if (hasApply) return handleApply(ctx);
-            if (hasRemove) return handleRemove(ctx);
-            if (hasList) return handleList(ctx);
+                    if (hasApply) return handleApply(ctx);
+                    if (hasRemove) return handleRemove(ctx);
+                    if (hasList) return handleList(ctx);
 
-            return Mono.error(new CommandException(ctx.localize("uwulock.error.generic")));
-        });
+                    return Mono.error(new CommandException(ctx.localize("uwulock.error.generic")));
+                }));
     }
 
-    private Mono<Boolean> hasAdminOrMemberOfTheWeekRole(CommandContext ctx) {
+    private Mono<Boolean> hasAdminOrMemberOfTheWeekRole(CommandContext ctx, String configuredRoleId) {
+        boolean hasMemberOfTheWeekRole = configuredRoleId != null
+                && !configuredRoleId.isBlank()
+                && ctx.getEvent()
+                        .getInteraction()
+                        .getMember()
+                        .map(member -> member.getRoleIds().stream()
+                                .anyMatch(roleId -> roleId.asString().equals(configuredRoleId)))
+                        .orElse(false);
         return ctx.getEvent()
                 .getInteraction()
                 .getMember()
                 .map(member -> member.getBasePermissions()
-                        .map(permissions -> permissions.contains(Permission.ADMINISTRATOR)
-                                || member.getRoleIds().contains(MEMBER_OF_THE_WEEK_ROLE))
-                        .defaultIfEmpty(member.getRoleIds().contains(MEMBER_OF_THE_WEEK_ROLE)))
+                        .map(permissions -> permissions.contains(Permission.ADMINISTRATOR) || hasMemberOfTheWeekRole)
+                        .defaultIfEmpty(hasMemberOfTheWeekRole))
                 .orElse(Mono.just(false));
     }
 

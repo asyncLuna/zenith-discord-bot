@@ -1,7 +1,6 @@
 package dev.asyncluna.zenith.memberoftheweek.scheduler;
 
 import dev.asyncluna.zenith.memberoftheweek.MemberOfTheWeekRoundService;
-import dev.asyncluna.zenith.memberoftheweek.model.MemberOfTheWeekRound;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,17 +20,10 @@ public class MemberOfTheWeekExpiryJob implements Job {
         log.debug("Member of the Week expiry check started");
 
         try {
-            roundService
-                    .closeExpiredRound()
-                    .doOnNext(this::logExpiredRoundClosed)
-                    .block(Duration.ofMinutes(2));
+            roundService.closeExpiredRounds().block(Duration.ofMinutes(2));
         } catch (Exception exception) {
             log.error("Member of the Week expiry check failed", exception);
             throw new JobExecutionException(exception, false);
         }
-    }
-
-    private void logExpiredRoundClosed(MemberOfTheWeekRound round) {
-        log.info("Expired Member of the Week round closed | roundId={}", round.getId());
     }
 }

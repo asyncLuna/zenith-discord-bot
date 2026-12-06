@@ -15,7 +15,7 @@ class MemberOfTheWeekJobTest {
     @Test
     void expiryFailureDoesNotImmediatelyRefire() {
         var service = mock(MemberOfTheWeekRoundService.class);
-        when(service.closeExpiredRound()).thenReturn(Mono.error(new IllegalStateException("failure")));
+        when(service.closeExpiredRounds()).thenReturn(Mono.error(new IllegalStateException("failure")));
 
         JobExecutionException error = catchThrowableOfType(
                 () -> new MemberOfTheWeekExpiryJob(service).execute(mock(JobExecutionContext.class)),
@@ -26,7 +26,7 @@ class MemberOfTheWeekJobTest {
     @Test
     void rotationFailureDoesNotImmediatelyRefire() {
         var service = mock(MemberOfTheWeekRoundService.class);
-        when(service.rotateRound()).thenReturn(Mono.error(new IllegalStateException("failure")));
+        when(service.rotateRounds()).thenReturn(Mono.error(new IllegalStateException("failure")));
 
         JobExecutionException error = catchThrowableOfType(
                 () -> new MemberOfTheWeekRotationJob(service).execute(mock(JobExecutionContext.class)),
