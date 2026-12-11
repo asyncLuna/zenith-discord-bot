@@ -12,3 +12,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # The build requests a Java 21 toolchain (see build.gradle.kts); major
+    # Temurin bumps must be done deliberately together with that change.
+    ignore:
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
