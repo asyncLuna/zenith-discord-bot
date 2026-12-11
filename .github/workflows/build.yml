@@ -47,7 +47,7 @@ jobs:
           java-version: "21.0.12+8.0.LTS"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Set build version
         id: build-version
