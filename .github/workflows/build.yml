@@ -73,7 +73,7 @@ jobs:
 
       - name: Upload JaCoCo report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jacoco-report-${{ github.run_number }}
           path: build/reports/jacoco/test
@@ -86,7 +86,7 @@ jobs:
           sha256sum "${{ steps.build-version.outputs.jar-name }}" > "${{ steps.build-version.outputs.jar-name }}.sha256"
 
       - name: Upload executable JAR
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
         with:
           name: ${{ steps.build-version.outputs.artifact-name }}
