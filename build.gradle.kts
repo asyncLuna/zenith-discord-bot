@@ -46,7 +46,16 @@ dependencies {
   testAnnotationProcessor("org.projectlombok:lombok")
 }
 
-dependencyManagement { imports { mavenBom("io.sentry:sentry-bom:${libs.versions.sentry.get()}") } }
+dependencyManagement {
+  imports { mavenBom("io.sentry:sentry-bom:${libs.versions.sentry.get()}") }
+  dependencies {
+    // Spring Boot 4.2's BOM strictly pins reactor-extra 3.7.0, which removed the legacy
+    // reactor.retry.* classes (Backoff, Jitter) that Discord4J 3.3.4 still references at
+    // gateway login (NoClassDefFoundError: reactor/retry/Backoff). Pin back to 3.6.0, the
+    // version resolved under Boot 4.0.x, until Discord4J ships a Reactor 3.9 build.
+    dependency("io.projectreactor.addons:reactor-extra:3.6.0")
+  }
+}
 
 tasks.withType<Test> {
   useJUnitPlatform()
