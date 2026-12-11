@@ -8,7 +8,7 @@ plugins {
 
 group = "dev.asyncluna"
 
-val baseVersion = "1.0"
+val baseVersion = "1.0.0"
 
 version = providers.gradleProperty("buildVersion").orElse(baseVersion).get()
 
