@@ -80,31 +80,29 @@ public class HeroDataCommand implements BotCommand {
                 .map(String::toLowerCase)
                 .orElse("");
 
-        Mono<List<ApplicationCommandOptionChoiceData>> choicesMono =
-                switch (optionName) {
-                    case "hero" -> overfastApiService
-                            .getHeroes()
-                            .filter(hero -> hero.name().toLowerCase().contains(userInput))
-                            .map(hero ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(hero.name())
-                                            .value(hero.key())
-                                            .build())
-                            .take(25)
-                            .collectList();
-                    case "locale" -> Mono.just(OverfastApiQueryParam.Locale.values())
-                            .flatMapMany(Flux::fromArray)
-                            .filter(locale ->
-                                    locale.getFriendlyName().toLowerCase().contains(userInput))
-                            .map(locale ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(locale.getFriendlyName())
-                                            .value(locale.toString())
-                                            .build())
-                            .take(25)
-                            .collectList();
-                    default -> Mono.just(Collections.emptyList());
-                };
+        Mono<List<ApplicationCommandOptionChoiceData>> choicesMono = switch (optionName) {
+            case "hero" ->
+                overfastApiService
+                        .getHeroes()
+                        .filter(hero -> hero.name().toLowerCase().contains(userInput))
+                        .map(hero -> (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                .name(hero.name())
+                                .value(hero.key())
+                                .build())
+                        .take(25)
+                        .collectList();
+            case "locale" ->
+                Mono.just(OverfastApiQueryParam.Locale.values())
+                        .flatMapMany(Flux::fromArray)
+                        .filter(locale -> locale.getFriendlyName().toLowerCase().contains(userInput))
+                        .map(locale -> (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                .name(locale.getFriendlyName())
+                                .value(locale.toString())
+                                .build())
+                        .take(25)
+                        .collectList();
+            default -> Mono.just(Collections.emptyList());
+        };
 
         return choicesMono.flatMap(event::respondWithSuggestions).then();
     }

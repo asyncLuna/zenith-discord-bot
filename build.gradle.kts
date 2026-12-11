@@ -86,13 +86,15 @@ tasks.withType<Jar>().configureEach {
 spotless {
   java {
     target("src/**/*.java")
-    palantirJavaFormat()
+    // Pinned formatter versions: a Spotless plugin bump alone must not reformat the codebase.
+    // Bump these deliberately together with running spotlessApply.
+    palantirJavaFormat("2.103.0")
     trimTrailingWhitespace()
     endWithNewline()
   }
   kotlinGradle {
     target("*.gradle.kts")
-    ktfmt()
+    ktfmt("0.65")
     trimTrailingWhitespace()
     endWithNewline()
   }

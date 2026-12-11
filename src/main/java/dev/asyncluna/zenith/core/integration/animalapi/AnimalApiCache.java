@@ -15,10 +15,12 @@ public class AnimalApiCache {
     private final Map<AnimalApiEndpoint, Cache<String, Object>> caches = new ConcurrentHashMap<>();
 
     public <T> void put(AnimalApiEndpoint endpoint, String key, T value, long ttlSeconds) {
-        caches.computeIfAbsent(endpoint, __ -> Caffeine.newBuilder()
-                        .expireAfterWrite(ttlSeconds, TimeUnit.SECONDS)
-                        .maximumSize(MAX_ENTRIES_PER_ENDPOINT)
-                        .build())
+        caches.computeIfAbsent(
+                        endpoint,
+                        __ -> Caffeine.newBuilder()
+                                .expireAfterWrite(ttlSeconds, TimeUnit.SECONDS)
+                                .maximumSize(MAX_ENTRIES_PER_ENDPOINT)
+                                .build())
                 .put(key, value);
     }
 

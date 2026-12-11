@@ -143,71 +143,73 @@ public class HeroStatsCommand implements BotCommand {
                 .map(String::toLowerCase)
                 .orElse("");
 
-        Mono<List<ApplicationCommandOptionChoiceData>> choicesMono =
-                switch (optionName) {
-                    case "platform" -> Mono.just(Arrays.stream(OverfastApiQueryParam.Platform.values())
-                            .filter(platform -> platform.name().contains(userInput))
-                            .map(platform ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(platform.getFriendlyName())
-                                            .value(platform.name())
-                                            .build())
-                            .toList());
-                    case "gamemode" -> Mono.just(List.of(
-                            ApplicationCommandOptionChoiceData.builder()
-                                    .name("Quick Play")
-                                    .value("quickplay")
-                                    .build(),
-                            ApplicationCommandOptionChoiceData.builder()
-                                    .name("Competitive")
-                                    .value("competitive")
-                                    .build()));
-                    case "region" -> Mono.just(Arrays.stream(OverfastApiQueryParam.Region.values())
-                            .filter(region -> region.name().contains(userInput))
-                            .map(region ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(region.getFriendlyName())
-                                            .value(region.name())
-                                            .build())
-                            .toList());
-                    case "role" -> Mono.just(Arrays.stream(OverfastApiQueryParam.Role.values())
-                            .filter(role -> role.name().contains(userInput))
-                            .map(role ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(role.getFriendlyName())
-                                            .value(role.name())
-                                            .build())
-                            .toList());
-                    case "map" -> overfastApiService
-                            .getMaps()
-                            .filter(map -> map.name().toLowerCase().contains(userInput))
-                            .take(DiscordConstants.MAX_AUTO_COMPLETE_RESULTS)
-                            .map(map ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(map.name())
-                                            .value(map.key())
-                                            .build())
-                            .collectList();
-                    case "competitive_division" -> Mono.just(Arrays.stream(
-                                    OverfastApiQueryParam.CompetitiveDivision.values())
-                            .filter(competitiveDivision ->
-                                    competitiveDivision.name().toLowerCase().contains(userInput))
-                            .map(competitiveDivision ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(competitiveDivision.getFriendlyName())
-                                            .value(competitiveDivision.name())
-                                            .build())
-                            .toList());
-                    case "order_by" -> Mono.just(Arrays.stream(OverfastApiQueryParam.OrderBy.values())
-                            .filter(orderBy -> orderBy.name().toLowerCase().contains(userInput))
-                            .map(orderBy ->
-                                    (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
-                                            .name(orderBy.getFriendlyName())
-                                            .value(orderBy.toString())
-                                            .build())
-                            .toList());
-                    default -> Mono.just(Collections.emptyList());
-                };
+        Mono<List<ApplicationCommandOptionChoiceData>> choicesMono = switch (optionName) {
+            case "platform" ->
+                Mono.just(Arrays.stream(OverfastApiQueryParam.Platform.values())
+                        .filter(platform -> platform.name().contains(userInput))
+                        .map(platform ->
+                                (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                        .name(platform.getFriendlyName())
+                                        .value(platform.name())
+                                        .build())
+                        .toList());
+            case "gamemode" ->
+                Mono.just(List.of(
+                        ApplicationCommandOptionChoiceData.builder()
+                                .name("Quick Play")
+                                .value("quickplay")
+                                .build(),
+                        ApplicationCommandOptionChoiceData.builder()
+                                .name("Competitive")
+                                .value("competitive")
+                                .build()));
+            case "region" ->
+                Mono.just(Arrays.stream(OverfastApiQueryParam.Region.values())
+                        .filter(region -> region.name().contains(userInput))
+                        .map(region -> (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                .name(region.getFriendlyName())
+                                .value(region.name())
+                                .build())
+                        .toList());
+            case "role" ->
+                Mono.just(Arrays.stream(OverfastApiQueryParam.Role.values())
+                        .filter(role -> role.name().contains(userInput))
+                        .map(role -> (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                .name(role.getFriendlyName())
+                                .value(role.name())
+                                .build())
+                        .toList());
+            case "map" ->
+                overfastApiService
+                        .getMaps()
+                        .filter(map -> map.name().toLowerCase().contains(userInput))
+                        .take(DiscordConstants.MAX_AUTO_COMPLETE_RESULTS)
+                        .map(map -> (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                .name(map.name())
+                                .value(map.key())
+                                .build())
+                        .collectList();
+            case "competitive_division" ->
+                Mono.just(Arrays.stream(OverfastApiQueryParam.CompetitiveDivision.values())
+                        .filter(competitiveDivision ->
+                                competitiveDivision.name().toLowerCase().contains(userInput))
+                        .map(competitiveDivision ->
+                                (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                        .name(competitiveDivision.getFriendlyName())
+                                        .value(competitiveDivision.name())
+                                        .build())
+                        .toList());
+            case "order_by" ->
+                Mono.just(Arrays.stream(OverfastApiQueryParam.OrderBy.values())
+                        .filter(orderBy -> orderBy.name().toLowerCase().contains(userInput))
+                        .map(orderBy ->
+                                (ApplicationCommandOptionChoiceData) ApplicationCommandOptionChoiceData.builder()
+                                        .name(orderBy.getFriendlyName())
+                                        .value(orderBy.toString())
+                                        .build())
+                        .toList());
+            default -> Mono.just(Collections.emptyList());
+        };
 
         return choicesMono.flatMap(event::respondWithSuggestions).then();
     }

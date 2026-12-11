@@ -69,25 +69,27 @@ public class UwuLockCommand implements BotCommand {
                 .getGuildId()
                 .map(Snowflake::asString)
                 .orElse("");
-        return guildSettingsProvider.get(guildId).flatMap(settings -> hasAdminOrMemberOfTheWeekRole(
-                        ctx, settings.getMemberOfTheWeekRoleId())
-                .flatMap(authorized -> {
-                    if (!authorized) {
-                        return Mono.error(new CommandException(ctx.localize("uwulock.error.unauthorized")));
-                    }
+        return guildSettingsProvider
+                .get(guildId)
+                .flatMap(settings -> hasAdminOrMemberOfTheWeekRole(ctx, settings.getMemberOfTheWeekRoleId())
+                        .flatMap(authorized -> {
+                            if (!authorized) {
+                                return Mono.error(new CommandException(ctx.localize("uwulock.error.unauthorized")));
+                            }
 
-                    boolean hasApply = ctx.getEvent().getOption("apply").isPresent();
-                    boolean hasRemove = ctx.getEvent().getOption("remove").isPresent();
-                    boolean hasList = ctx.getEvent().getOption("list").isPresent();
-                    boolean hasClear = ctx.getEvent().getOption("clear").isPresent();
+                            boolean hasApply = ctx.getEvent().getOption("apply").isPresent();
+                            boolean hasRemove =
+                                    ctx.getEvent().getOption("remove").isPresent();
+                            boolean hasList = ctx.getEvent().getOption("list").isPresent();
+                            boolean hasClear = ctx.getEvent().getOption("clear").isPresent();
 
-                    if (hasApply) return handleApply(ctx);
-                    if (hasRemove) return handleRemove(ctx);
-                    if (hasList) return handleList(ctx);
-                    if (hasClear) return handleClear(ctx);
+                            if (hasApply) return handleApply(ctx);
+                            if (hasRemove) return handleRemove(ctx);
+                            if (hasList) return handleList(ctx);
+                            if (hasClear) return handleClear(ctx);
 
-                    return Mono.error(new CommandException(ctx.localize("uwulock.error.generic")));
-                }));
+                            return Mono.error(new CommandException(ctx.localize("uwulock.error.generic")));
+                        }));
     }
 
     private Mono<Boolean> hasAdminOrMemberOfTheWeekRole(CommandContext ctx, String configuredRoleId) {

@@ -38,8 +38,10 @@ public class HeroStatsSelectListener implements EventListener<SelectMenuInteract
     private Mono<Locale> loadLocale(SelectMenuInteractionEvent event) {
         String guildId =
                 event.getInteraction().getGuildId().map(Snowflake::asString).orElse("");
-        return guildSettingsProvider.get(guildId).map(settings -> SupportedLocale.forLanguageTag(settings.getLocale())
-                .getLocale());
+        return guildSettingsProvider
+                .get(guildId)
+                .map(settings ->
+                        SupportedLocale.forLanguageTag(settings.getLocale()).getLocale());
     }
 
     private Mono<Void> handleSelection(SelectMenuInteractionEvent event, HeroSelection selection, Locale locale) {

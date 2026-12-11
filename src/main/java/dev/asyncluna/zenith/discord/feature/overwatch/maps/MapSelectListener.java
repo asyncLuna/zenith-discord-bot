@@ -74,12 +74,13 @@ public class MapSelectListener implements EventListener<SelectMenuInteractionEve
                                 EmbedCreateSpec embed = viewFactory.createMapEmbed(map, currentLocale);
 
                                 List<ActionRow> layoutComponents = new ArrayList<>();
-                                event.getMessage().ifPresent(message -> message.getComponents()
-                                        .forEach(row -> {
-                                            if (row instanceof ActionRow actionRow) {
-                                                layoutComponents.add(actionRow);
-                                            }
-                                        }));
+                                event.getMessage()
+                                        .ifPresent(message -> message.getComponents()
+                                                .forEach(row -> {
+                                                    if (row instanceof ActionRow actionRow) {
+                                                        layoutComponents.add(actionRow);
+                                                    }
+                                                }));
 
                                 return event.edit().withEmbeds(embed).withComponents(layoutComponents);
                             });

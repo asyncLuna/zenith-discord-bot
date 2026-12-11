@@ -88,15 +88,14 @@ public class MemberOfTheWeekVoteListener implements EventListener<SelectMenuInte
     }
 
     private Mono<Void> replyForError(SelectMenuInteractionEvent event, Throwable error) {
-        String key =
-                switch (error) {
-                    case SelfVoteException ignored -> "member_of_the_week.vote.self_vote";
-                    case AlreadyVotedException ignored -> "member_of_the_week.vote.already_voted";
-                    case VotingRoundClosedException ignored -> "member_of_the_week.vote.round_closed";
-                    case MemberNotFoundException ignored -> "member_of_the_week.vote.member_not_found";
-                    case InvalidSelectionException ignored -> "member_of_the_week.vote.invalid_selection";
-                    default -> null;
-                };
+        String key = switch (error) {
+            case SelfVoteException ignored -> "member_of_the_week.vote.self_vote";
+            case AlreadyVotedException ignored -> "member_of_the_week.vote.already_voted";
+            case VotingRoundClosedException ignored -> "member_of_the_week.vote.round_closed";
+            case MemberNotFoundException ignored -> "member_of_the_week.vote.member_not_found";
+            case InvalidSelectionException ignored -> "member_of_the_week.vote.invalid_selection";
+            default -> null;
+        };
         return key == null ? Mono.error(error) : localizedReply(event, key);
     }
 

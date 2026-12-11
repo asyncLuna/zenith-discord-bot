@@ -1,0 +1,66 @@
+name: Spotless auto-fix
+
+# Runs spotlessApply on Dependabot pull requests and pushes any formatting
+# fixes back to the PR branch, so a Spotless/formatter bump cannot turn the
+# build red with pure reformatting changes. Formatter versions are also
+# pinned in build.gradle.kts, so this is a safety net rather than the norm.
+#
+# Note: pushes made with the default GITHUB_TOKEN do not trigger other
+# workflows (e.g. the build) on the new commit. To have the build re-run
+# automatically after a formatting fix, add a repository secret named
+# SPOTLESS_PUSH_TOKEN (a PAT with contents:write) and it will be used to
+# check out and push instead of GITHUB_TOKEN.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spotless-fix-${{ github.event.pull_request.head.ref }}
+  cancel-in-progress: false
+
+jobs:
+  spotless-apply:
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out pull request branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.SPOTLESS_PUSH_TOKEN || github.token }}
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21.0.12+8.0.LTS"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Apply Spotless formatting
+        env:
+          DISCORD_BOT_TOKEN: ""
+          SENTRY_DSN: ""
+        run: bash ./gradlew --no-daemon spotlessApply
+
+      - name: Push formatting fixes
+        run: |
+          if git diff --quiet; then
+            echo "Formatting already clean, nothing to push."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "style: apply spotless formatting"
+          git push

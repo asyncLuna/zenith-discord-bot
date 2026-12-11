@@ -392,8 +392,9 @@ public class MemberOfTheWeekRoundService {
                             existing.getId());
                     return Mono.just(existing);
                 })
-                .switchIfEmpty(Mono.defer(
-                        () -> roundRepository.save(round).flatMap(savedRound -> sendVotingMessage(savedRound, settings)
+                .switchIfEmpty(Mono.defer(() -> roundRepository
+                        .save(round)
+                        .flatMap(savedRound -> sendVotingMessage(savedRound, settings)
                                 .flatMap(message -> {
                                     savedRound.setMessageId(message.getId().asString());
 

@@ -144,17 +144,16 @@ public class TopHeroesCommand implements BotCommand {
                 .map(ApplicationCommandInteractionOptionValue::asString)
                 .orElse("")
                 .toLowerCase(Locale.ROOT);
-        List<ApplicationCommandOptionChoiceData> choices =
-                switch (name) {
-                    case "gamemode" -> List.of(
-                            choice("Quick Play", "quickplay"), choice("Competitive Play", "competitive"));
-                    case "stat" -> STATS.stream()
-                            .filter(stat -> stat.label.toLowerCase(Locale.ROOT).contains(input))
-                            .limit(DiscordConstants.MAX_AUTO_COMPLETE_RESULTS)
-                            .map(stat -> choice(stat.label, stat.path))
-                            .toList();
-                    default -> List.of();
-                };
+        List<ApplicationCommandOptionChoiceData> choices = switch (name) {
+            case "gamemode" -> List.of(choice("Quick Play", "quickplay"), choice("Competitive Play", "competitive"));
+            case "stat" ->
+                STATS.stream()
+                        .filter(stat -> stat.label.toLowerCase(Locale.ROOT).contains(input))
+                        .limit(DiscordConstants.MAX_AUTO_COMPLETE_RESULTS)
+                        .map(stat -> choice(stat.label, stat.path))
+                        .toList();
+            default -> List.of();
+        };
         return event.respondWithSuggestions(choices).then();
     }
 

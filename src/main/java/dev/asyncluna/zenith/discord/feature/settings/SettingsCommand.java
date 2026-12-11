@@ -116,49 +116,54 @@ public class SettingsCommand implements BotCommand {
     }
 
     private Mono<?> view(CommandContext ctx, String guildId) {
-        return getSettings(guildId).flatMap(settings -> ctx.editReply()
-                .withEmbeds(EmbedCreateSpec.builder()
-                        .color(SETTINGS_COLOR)
-                        .title(ctx.localize("settings.view.title"))
-                        .addField(
-                                ctx.localize("settings.view.confessions"),
-                                ctx.localize(
-                                        settings.isConfessionsEnabled() ? "settings.enabled" : "settings.disabled"),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.member_of_the_week"),
-                                ctx.localize(
-                                        settings.isMemberOfTheWeekPaused() ? "settings.paused" : "settings.active"),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.confessions_channel"),
-                                formatChannel(settings.getConfessionsChannelId()),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.confessions_log_channel"),
-                                formatChannel(settings.getConfessionsLogChannelId()),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.member_of_the_week_channel"),
-                                formatChannel(settings.getMemberOfTheWeekChannelId()),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.member_of_the_week_log_channel"),
-                                formatChannel(settings.getMemberOfTheWeekLogChannelId()),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.member_of_the_week_role"),
-                                formatRole(settings.getMemberOfTheWeekRoleId()),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.member_of_the_week_voting_notification_role"),
-                                formatRole(settings.getMemberOfTheWeekVotingNotificationRoleId()),
-                                true)
-                        .addField(
-                                ctx.localize("settings.view.moderation_log_channel"),
-                                formatChannel(settings.getModerationLogChannelId()),
-                                true)
-                        .build()));
+        return getSettings(guildId)
+                .flatMap(settings -> ctx.editReply()
+                        .withEmbeds(EmbedCreateSpec.builder()
+                                .color(SETTINGS_COLOR)
+                                .title(ctx.localize("settings.view.title"))
+                                .addField(
+                                        ctx.localize("settings.view.confessions"),
+                                        ctx.localize(
+                                                settings.isConfessionsEnabled()
+                                                        ? "settings.enabled"
+                                                        : "settings.disabled"),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.member_of_the_week"),
+                                        ctx.localize(
+                                                settings.isMemberOfTheWeekPaused()
+                                                        ? "settings.paused"
+                                                        : "settings.active"),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.confessions_channel"),
+                                        formatChannel(settings.getConfessionsChannelId()),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.confessions_log_channel"),
+                                        formatChannel(settings.getConfessionsLogChannelId()),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.member_of_the_week_channel"),
+                                        formatChannel(settings.getMemberOfTheWeekChannelId()),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.member_of_the_week_log_channel"),
+                                        formatChannel(settings.getMemberOfTheWeekLogChannelId()),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.member_of_the_week_role"),
+                                        formatRole(settings.getMemberOfTheWeekRoleId()),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.member_of_the_week_voting_notification_role"),
+                                        formatRole(settings.getMemberOfTheWeekVotingNotificationRoleId()),
+                                        true)
+                                .addField(
+                                        ctx.localize("settings.view.moderation_log_channel"),
+                                        formatChannel(settings.getModerationLogChannelId()),
+                                        true)
+                                .build()));
     }
 
     private Mono<?> updateConfessions(CommandContext ctx, String guildId) {

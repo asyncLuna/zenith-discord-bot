@@ -105,8 +105,11 @@ public class MemberOfTheWeekCommand implements BotCommand {
             String memberId = selectedMember.getId().asString();
 
             if ("all".equals(requestedRound)) {
-                return roundService.getAllVoteCount(guildId, memberId).flatMap(count -> ctx.editReply()
-                        .withEmbeds(formatVoteCount(ctx, "member_of_the_week.votes.all_title", null, memberId, count)));
+                return roundService
+                        .getAllVoteCount(guildId, memberId)
+                        .flatMap(count -> ctx.editReply()
+                                .withEmbeds(formatVoteCount(
+                                        ctx, "member_of_the_week.votes.all_title", null, memberId, count)));
             }
 
             Mono<MemberOfTheWeekRound> roundMono = requestedRound != null
