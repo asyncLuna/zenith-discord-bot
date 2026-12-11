@@ -17,7 +17,7 @@ class SettingsCommandTest {
                 .findFirst()
                 .orElseThrow();
 
-        assertThat(command.defaultMemberPermissions()).isEqualTo("8");
+        assertThat(command.defaultMemberPermissions()).containsExactly(discord4j.rest.util.Permission.ADMINISTRATOR);
         assertThat(memberOfTheWeek.subCommands())
                 .filteredOn(option -> option.type() == ApplicationCommandOption.Type.CHANNEL)
                 .extracting(option -> option.name())

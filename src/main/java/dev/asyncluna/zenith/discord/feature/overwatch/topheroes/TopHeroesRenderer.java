@@ -2,6 +2,7 @@ package dev.asyncluna.zenith.discord.feature.overwatch.topheroes;
 
 import dev.asyncluna.zenith.core.i18n.I18nManager;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.PlayerCareerStats;
+import dev.asyncluna.zenith.core.util.TextUtils;
 import dev.asyncluna.zenith.discord.util.EmbedUtils;
 import discord4j.core.spec.EmbedCreateSpec;
 import java.util.Comparator;
@@ -10,7 +11,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.text.WordUtils;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -54,7 +54,7 @@ public class TopHeroesRenderer {
             builder.addField(
                     (start + i + 1)
                             + ". "
-                            + WordUtils.capitalizeFully(
+                            + TextUtils.capitalizeFully(
                                     hero.getKey().replace('_', ' ').replace('-', ' ')),
                     format(value(hero.getValue(), stat), stat),
                     false);

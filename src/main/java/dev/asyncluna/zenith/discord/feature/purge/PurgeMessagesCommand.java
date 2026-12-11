@@ -14,19 +14,25 @@ import discord4j.core.object.entity.Message;
 import discord4j.core.object.entity.User;
 import discord4j.core.object.entity.channel.GuildMessageChannel;
 import discord4j.rest.util.Permission;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
-import java.util.function.Predicate;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 @Command(
         name = "purge_messages",
         description = "Delete messages from a member.",
-        defaultMemberPermissions = "8192") // MANAGE_MESSAGES
+        descriptionPl = "Usuń wiadomości od członka serwera.",
+        defaultMemberPermissions = Permission.MANAGE_MESSAGES) // MANAGE_MESSAGES
 @CommandOption(
         name = "author",
         description = "The user whose messages will be deleted.",
@@ -39,51 +45,89 @@ import reactor.core.publisher.Mono;
 public class PurgeMessagesCommand implements BotCommand {
     private static final long MIN_MESSAGES = 1;
     private static final long MAX_MESSAGES = 1000;
-    private static final long MESSAGES_OFFSET = 1;
+    private static final int BULK_DELETE_CHUNK_SIZE = 100;
+    private static final Duration MAX_BULK_DELETE_AGE = Duration.ofDays(14);
 
     @Override
     public Mono<?> handle(CommandContext ctx) {
-        return ctx.editReply(":hourglass: " + ctx.localize("prune.loading"))
-                .then(getLimit(ctx))
-                .flatMap(limit -> ctx.getEvent()
-                        .getInteraction()
-                        .getGuild()
-                        .flatMapMany(Guild::getChannels)
-                        .ofType(GuildMessageChannel.class)
-                        .flatMap(channel -> DiscordUtils.requirePermissions(
-                                        channel, Permission.MANAGE_MESSAGES, Permission.READ_MESSAGE_HISTORY)
-                                .thenMany(Flux.defer(() -> {
-                                    Optional<Mono<User>> authorMonoOpt = ctx.getOptionAsUser("author");
-                                    Mono<Optional<Snowflake>> authorIdOptMono = authorMonoOpt
-                                            .map(userMono -> userMono.map(User::getId)
-                                                    .map(Optional::of)
-                                                    .defaultIfEmpty(Optional.empty()))
-                                            .orElseGet(() -> Mono.just(Optional.empty()));
+        Mono<Snowflake> authorIdMono = ctx.getOptionAsUser("author")
+                .map(userMono -> userMono.map(User::getId))
+                .orElseGet(() -> Mono.error(new CommandException(ctx.localize("error.missing_option", "author"))));
 
-                                    return authorIdOptMono.flatMapMany(
-                                            authorOpt -> channel.getMessagesBefore(Snowflake.of(Long.MAX_VALUE))
-                                                    .filter(filterMessage(authorOpt.orElse(null))));
-                                }))
-                                .onErrorResume(exception -> Flux.empty()))
-                        .take(limit)
-                        .groupBy(Message::getChannelId)
-                        .flatMap(groupedFlux -> {
-                            Snowflake channelId = groupedFlux.key();
-                            return groupedFlux.map(Message::getId).collectList().flatMap(messageIds -> {
-                                if (messageIds.isEmpty()) return Mono.just(0L);
-                                return ctx.getEvent()
-                                        .getClient()
-                                        .getChannelById(channelId)
-                                        .cast(GuildMessageChannel.class)
-                                        .flatMap(channel -> channel.bulkDelete(Flux.fromIterable(messageIds))
-                                                .count()
-                                                .map(messagesNotDeleted ->
-                                                        Math.max(0L, messageIds.size() - messagesNotDeleted)));
-                            });
-                        })
-                        .reduce(0L, Long::sum))
+        return ctx.editReply(":hourglass: " + ctx.localize("prune.loading"))
+                .then(Mono.zip(authorIdMono, getLimit(ctx)))
+                .flatMap(tuple -> {
+                    Snowflake authorId = tuple.getT1();
+                    AtomicLong remaining = new AtomicLong(tuple.getT2());
+                    Instant bulkDeleteCutoff = Instant.now().minus(MAX_BULK_DELETE_AGE);
+
+                    return ctx.getEvent()
+                            .getInteraction()
+                            .getGuild()
+                            .flatMapMany(Guild::getChannels)
+                            .ofType(GuildMessageChannel.class)
+                            .takeWhile(channel -> remaining.get() > 0)
+                            .concatMap(channel -> purgeChannel(channel, authorId, remaining, bulkDeleteCutoff)
+                                    .onErrorResume(exception -> {
+                                        log.warn(
+                                                "Skipping channel {} during purge: {}",
+                                                channel.getId().asString(),
+                                                exception.toString());
+                                        return Mono.just(0L);
+                                    }))
+                            .reduce(0L, Long::sum);
+                })
                 .flatMap(totalMessagesDeleted -> ctx.editReply(":white_check_mark: "
                         + ctx.localize("prune.messages.deleted").formatted(totalMessagesDeleted)));
+    }
+
+    private Mono<Long> purgeChannel(
+            GuildMessageChannel channel, Snowflake authorId, AtomicLong remaining, Instant bulkDeleteCutoff) {
+        long allowed = remaining.get();
+        if (allowed <= 0) return Mono.just(0L);
+
+        return DiscordUtils.requirePermissions(channel, Permission.MANAGE_MESSAGES, Permission.READ_MESSAGE_HISTORY)
+                .then(channel.getMessagesBefore(Snowflake.of(Long.MAX_VALUE))
+                        // Bulk deletion rejects messages older than 14 days, so they are not even collected.
+                        .filter(message -> !message.getTimestamp().isBefore(bulkDeleteCutoff))
+                        .filter(message -> message.getAuthor()
+                                .map(User::getId)
+                                .map(authorId::equals)
+                                .orElse(false))
+                        .take(allowed)
+                        .collectList())
+                .flatMap(messages -> {
+                    if (messages.isEmpty()) return Mono.just(0L);
+                    long decrement = Math.min((long) messages.size(), remaining.get());
+                    remaining.addAndGet(-decrement);
+                    return deleteMessages(channel, messages);
+                });
+    }
+
+    private Mono<Long> deleteMessages(GuildMessageChannel channel, List<Message> messages) {
+        if (messages.size() == 1) {
+            // Discord bulk deletion requires 2-100 messages; delete a lone message directly.
+            return messages.getFirst().delete().thenReturn(1L).onErrorResume(exception -> {
+                log.warn("Failed to delete message during purge: {}", exception.toString());
+                return Mono.just(0L);
+            });
+        }
+        return Flux.fromIterable(messages)
+                .buffer(BULK_DELETE_CHUNK_SIZE)
+                .concatMap(chunk -> {
+                    List<Snowflake> ids = chunk.stream().map(Message::getId).toList();
+                    return channel.bulkDelete(Flux.fromIterable(ids))
+                            .then(Mono.just((long) ids.size()))
+                            .onErrorResume(exception -> {
+                                log.warn(
+                                        "Bulk delete of {} messages failed in channel {}: {}",
+                                        ids.size(),
+                                        channel.getId().asString(),
+                                        exception.toString());
+                                return Mono.just(0L);
+                            });
+                })
+                .reduce(0L, Long::sum);
     }
 
     private Mono<Long> getLimit(CommandContext ctx) {
@@ -95,10 +139,5 @@ public class PurgeMessagesCommand implements BotCommand {
                     ctx.localize("prune.limit_out_of_range").formatted(MIN_MESSAGES, MAX_MESSAGES)));
 
         return Mono.just(Math.min(MAX_MESSAGES, limit));
-    }
-
-    private Predicate<Message> filterMessage(Snowflake authorId) {
-        return message -> (authorId == null
-                || message.getAuthor().map(User::getId).map(authorId::equals).orElse(false));
     }
 }

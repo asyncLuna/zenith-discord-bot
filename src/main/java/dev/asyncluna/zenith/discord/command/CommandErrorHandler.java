@@ -19,7 +19,7 @@ public class CommandErrorHandler {
             message = exception.getMessage();
         } else if (exception instanceof WebClientResponseException webException) {
             String rawJson = webException.getResponseBodyAsString();
-            log.info("API error body payload for '/{}': {}", commandName, rawJson);
+            log.debug("API error body payload for '/{}': {}", commandName, rawJson);
             message = parseApiErrorMessage(rawJson);
             if (message == null) message = context.localize("error.command_execution_failed_description");
         } else {

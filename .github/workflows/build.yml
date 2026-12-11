@@ -69,7 +69,16 @@ jobs:
         run: >-
           bash ./gradlew --no-daemon
           -PbuildVersion=${{ steps.build-version.outputs.version }}
-          spotlessCheck clean test bootJar
+          spotlessCheck clean test jacocoTestReport jacocoTestCoverageVerification bootJar
+
+      - name: Upload JaCoCo report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report-${{ github.run_number }}
+          path: build/reports/jacoco/test
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Create JAR checksum
         run: |

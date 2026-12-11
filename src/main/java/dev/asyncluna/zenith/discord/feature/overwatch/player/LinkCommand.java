@@ -13,7 +13,11 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 @Component
-@Command(name = "link", description = "Link your Overwatch account with your Discord account.", ephemeral = true)
+@Command(
+        name = "link",
+        description = "Link your Overwatch account with your Discord account.",
+        descriptionPl = "Połącz swoje konto Overwatch z kontem Discord.",
+        ephemeral = true)
 @CommandOption(
         name = "battle_tag",
         description = "Case-sensitive BattleTag (e.g. LUNAÃ‡Æ’#2788)",

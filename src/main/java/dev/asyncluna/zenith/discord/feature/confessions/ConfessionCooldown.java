@@ -7,8 +7,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ConfessionCooldown {
-    private final Cache<String, Boolean> cooldowns =
-            Caffeine.newBuilder().expireAfterWrite(1, TimeUnit.MINUTES).build();
+    private final Cache<String, Boolean> cooldowns = Caffeine.newBuilder()
+            .expireAfterWrite(1, TimeUnit.MINUTES)
+            .maximumSize(10_000)
+            .build();
 
     public boolean isActive(String guildId, String userId) {
         return cooldowns.getIfPresent(key(guildId, userId)) != null;

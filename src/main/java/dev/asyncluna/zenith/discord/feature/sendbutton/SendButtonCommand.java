@@ -19,6 +19,7 @@ import discord4j.core.spec.EmbedCreateSpec;
 import discord4j.core.spec.MessageCreateSpec;
 import discord4j.discordjson.json.ApplicationCommandOptionChoiceData;
 import discord4j.rest.util.Color;
+import discord4j.rest.util.Permission;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,8 @@ import reactor.core.publisher.Mono;
 @Command(
         name = "send_button",
         description = "Send a predefined button from a list.",
-        defaultMemberPermissions = "16", // MANAGE_CHANNELS
+        descriptionPl = "Wyślij predefiniowany przycisk z listy.",
+        defaultMemberPermissions = Permission.MANAGE_CHANNELS,
         ephemeral = true)
 @CommandOption(
         name = "type",

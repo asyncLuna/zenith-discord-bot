@@ -1,8 +1,8 @@
 package dev.asyncluna.zenith.core.integration.overfastapi;
 
+import dev.asyncluna.zenith.core.util.TextUtils;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.apache.commons.text.WordUtils;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class OverfastApiQueryParam {
@@ -21,7 +21,7 @@ public final class OverfastApiQueryParam {
         }
 
         public String getFriendlyName() {
-            return WordUtils.capitalize(toString());
+            return TextUtils.capitalize(toString());
         }
     }
 
@@ -104,7 +104,7 @@ public final class OverfastApiQueryParam {
         }
 
         public String getFriendlyName() {
-            return WordUtils.capitalize(toString());
+            return TextUtils.capitalize(toString());
         }
     }
 
@@ -127,7 +127,7 @@ public final class OverfastApiQueryParam {
         }
 
         public String getFriendlyName() {
-            return WordUtils.capitalize(toString());
+            return TextUtils.capitalize(toString());
         }
     }
 

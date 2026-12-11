@@ -23,7 +23,10 @@ import reactor.core.publisher.Mono;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-@Command(name = "top_heroes", description = "See a player's most played Overwatch heroes.")
+@Command(
+        name = "top_heroes",
+        description = "See a player's most played Overwatch heroes.",
+        descriptionPl = "Zobacz najczęściej granych bohaterów gracza.")
 @CommandOption(
         name = "player_id",
         description = "The BattleTag (e.g LUNAÃ‡Æ’#2788).",
@@ -93,7 +96,7 @@ public class TopHeroesCommand implements BotCommand {
 
     @Override
     public Mono<?> handle(CommandContext ctx) {
-        String playerId = ctx.getOptionAsString("player_id").orElseThrow();
+        String playerId = ctx.requireOptionAsString("player_id");
         String mode = ctx.getOptionAsString("gamemode").orElse("quickplay").toLowerCase(Locale.ROOT);
         Stat stat = findStat(ctx.getOptionAsString("stat").orElse("game.time_played"));
 
@@ -101,8 +104,8 @@ public class TopHeroesCommand implements BotCommand {
                 .getPlayerCareerStats(playerId, mode)
                 .map(stats -> {
                     String sessionId = UUID.randomUUID().toString();
-                    TopHeroesSession session = new TopHeroesSession(
-                            ctx.getAuthor().getId().asString(), playerId, mode, stat.path, stats, new int[1]);
+                    TopHeroesSession session =
+                            new TopHeroesSession(ctx.getAuthor().getId().asString(), playerId, mode, stat.path, stats);
                     sessionManager.put(sessionId, session);
                     return new SessionView(sessionId, session);
                 })

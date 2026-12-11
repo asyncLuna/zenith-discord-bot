@@ -9,4 +9,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "discord.bot")
 public class DiscordBotProperties {
     private String token;
+    private String presence = "Evil Juno: Wahahahahahahah!";
 }

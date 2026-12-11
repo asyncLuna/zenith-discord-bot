@@ -6,7 +6,6 @@ import dev.asyncluna.zenith.core.integration.overfastapi.OverfastApiService;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.Ability;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.Hero;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.Perk;
-import dev.asyncluna.zenith.discord.feature.overwatch.herodata.HeroDataCommand.HeroDataSession;
 import dev.asyncluna.zenith.discord.listener.EventListener;
 import dev.asyncluna.zenith.discord.settings.GuildSettingsProvider;
 import dev.asyncluna.zenith.discord.util.EmbedUtils;
@@ -28,7 +27,8 @@ public class HeroDataButtonListener implements EventListener<ButtonInteractionEv
     private final OverfastApiService overfastApiService;
     private final GuildSettingsProvider guildSettingsProvider;
     private final I18nManager i18nManager;
-    private final HeroDataCommand heroDataCommand;
+    private final HeroDataSessionManager sessionManager;
+    private final HeroDataViewFactory viewFactory;
 
     @Override
     public Mono<Void> execute(ButtonInteractionEvent event) {
@@ -42,7 +42,7 @@ public class HeroDataButtonListener implements EventListener<ButtonInteractionEv
         if (parts.length < 2) return Mono.empty();
 
         String sessionId = parts[1];
-        HeroDataSession session = heroDataCommand.getSessionCache().getIfPresent(sessionId);
+        HeroDataSession session = sessionManager.get(sessionId);
         String guildIdStr =
                 event.getInteraction().getGuildId().map(Snowflake::asString).orElse("");
 
@@ -70,7 +70,7 @@ public class HeroDataButtonListener implements EventListener<ButtonInteractionEv
                             .getHeroData(session.heroKey(), session.locale())
                             .flatMap(heroData -> {
                                 if ("hd-back".equals(btnPrefix)) {
-                                    EmbedCreateSpec dataEmbed = heroDataCommand.createHeroDataEmbed(
+                                    EmbedCreateSpec dataEmbed = viewFactory.createHeroDataEmbed(
                                             heroData, session.locale(), settings, i18nManager);
 
                                     String viewAbilitiesLabel =

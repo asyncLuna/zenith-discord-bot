@@ -97,12 +97,13 @@ public class CommandDispatcher {
         String formattedOptions = optionsList.isEmpty() ? "" : " [" + String.join(", ", optionsList) + "]";
 
         log.info(
-                "Dispatching command: '{}{}' | User: {} ({}) | Guild: {}",
+                "Dispatching command: '{}' | User: {} ({}) | Guild: {}",
                 commandBuilder,
-                formattedOptions,
                 event.getInteraction().getUser().getUsername(),
                 event.getInteraction().getUser().getId().asString(),
                 event.getInteraction().getGuildId().map(Snowflake::asString).orElse("DM"));
+        // Raw option values can contain personal data (e.g. BattleTags); keep them at debug level.
+        log.debug("Command '{}' options:{}", commandBuilder, formattedOptions);
     }
 
     private void buildOptionsLog(

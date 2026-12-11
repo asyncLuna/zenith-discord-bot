@@ -25,4 +25,13 @@ public class MemberOfTheWeekRound {
     private Instant endsAt;
 
     private MemberOfTheWeekRoundStatus status;
+
+    /** Winning candidate of a closed round; persisted at claim time so announcement/role steps can be retried. */
+    private String winnerId;
+
+    private Instant closedAt;
+
+    private boolean resultsAnnounced;
+
+    private boolean winnerRoleApplied;
 }

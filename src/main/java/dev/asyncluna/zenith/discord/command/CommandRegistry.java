@@ -3,6 +3,7 @@ package dev.asyncluna.zenith.discord.command;
 import discord4j.discordjson.json.ApplicationCommandOptionData;
 import discord4j.discordjson.json.ApplicationCommandRequest;
 import discord4j.discordjson.json.ImmutableApplicationCommandRequest;
+import discord4j.rest.util.Permission;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -44,9 +45,17 @@ public class CommandRegistry {
                     .description(meta.description())
                     .options(options)
                     .dmPermission(meta.dmPermission());
-            if (meta.defaultMemberPermissions() != null
-                    && !meta.defaultMemberPermissions().isBlank())
-                request.defaultMemberPermissions(meta.defaultMemberPermissions());
+            if (!meta.descriptionPl().isBlank()) {
+                request.descriptionLocalizationsOrNull(Map.of("pl", meta.descriptionPl()));
+            }
+            Permission[] permissions = meta.defaultMemberPermissions();
+            if (permissions != null && permissions.length > 0) {
+                long mask = 0;
+                for (Permission permission : permissions) {
+                    mask |= permission.getValue();
+                }
+                request.defaultMemberPermissions(String.valueOf(mask));
+            }
             commandRequests.add(request.build());
         }
 

@@ -3,10 +3,28 @@ spring:
     name: zenith-discord-bot
   main:
     banner-mode: OFF
+  # Spring Boot 4 binds the Mongo client URI under spring.mongodb (spring.data.mongodb only
+  # carries data-access settings such as auto-index-creation).
+  mongodb:
+    uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/zenith?serverSelectionTimeoutMS=5000&connectTimeoutMS=5000}
   data:
     mongodb:
-      uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/zenith}
-      auto-index-creation: true
+      # Indexes are created explicitly by MemberOfTheWeekIndexInitializer; auto-index creation
+      # at mapping time is not relied upon (it can fail silently against an existing deployment).
+      auto-index-creation: false
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
 
 sentry:
   dsn: ${SENTRY_DSN:}
@@ -28,6 +46,11 @@ discord:
     token: ${DISCORD_BOT_TOKEN:}
 
 zenith:
+  overwatch:
+    role-emojis:
+      tank: "<:tank:1516490952926298212>"
+      damage: "<:damage:1516490951789645955>"
+      support: "<:support:1516490950719963326>"
   member-of-the-week:
     timezone: "Europe/Warsaw"
     cron: "0 0 18 ? * MON"

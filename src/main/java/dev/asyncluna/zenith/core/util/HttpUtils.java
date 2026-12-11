@@ -1,50 +1,30 @@
 package dev.asyncluna.zenith.core.util;
 
-import java.net.URI;
-import java.util.Map;
+import io.netty.channel.ChannelOption;
+import java.time.Duration;
 import lombok.NoArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.web.reactive.function.client.ClientRequest;
-import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.util.UriComponentsBuilder;
-import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import tools.jackson.databind.ObjectMapper;
 
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class HttpUtils {
+
     public static final String USER_AGENT = "zenith-discord-bot [github:asyncLuna]";
-    public static final String PARAM_CONTEXT_KEY = "API_QUERY_PARAMS_MAP";
+
+    private static final int MAX_IN_MEMORY_SIZE = 2 * 1024 * 1024;
 
     public static final WebClient WEB_CLIENT = WebClient.builder()
+            .clientConnector(new ReactorClientHttpConnector(HttpClient.create()
+                    .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5_000)
+                    .responseTimeout(Duration.ofSeconds(10))))
+            .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_SIZE))
             .defaultHeader(HttpHeaders.USER_AGENT, USER_AGENT)
             .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
-            .filter(genericQueryParamFilter())
             .build();
 
     public static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
-    private static ExchangeFilterFunction genericQueryParamFilter() {
-        return (request, next) -> Mono.deferContextual(context -> {
-            if (!context.hasKey(PARAM_CONTEXT_KEY)) return next.exchange(request);
-
-            Object contextData = context.get(PARAM_CONTEXT_KEY);
-            if (!(contextData instanceof Map<?, ?> rawMap)) return next.exchange(request);
-
-            UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUri(request.url());
-
-            rawMap.forEach((key, value) -> {
-                if (key != null && value != null) {
-                    uriBuilder.queryParam(key.toString(), value.toString());
-                }
-            });
-
-            URI newUri = uriBuilder.build(true).toUri();
-            ClientRequest filteredRequest =
-                    ClientRequest.from(request).url(newUri).build();
-
-            return next.exchange(filteredRequest);
-        });
-    }
 }

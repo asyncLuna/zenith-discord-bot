@@ -3,9 +3,11 @@ package dev.asyncluna.zenith.memberoftheweek;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.mongodb.client.result.UpdateResult;
 import dev.asyncluna.zenith.core.i18n.I18nManager;
 import dev.asyncluna.zenith.core.model.GuildSettings;
 import dev.asyncluna.zenith.core.repository.GuildSettingsRepository;
@@ -57,10 +59,24 @@ class MemberOfTheWeekRoundServiceTest {
                 .build();
         var properties = new MemberOfTheWeekProperties("UTC", "", Duration.ofDays(7));
         var service = new MemberOfTheWeekRoundService(
-                gateway, properties, repository, settings, mock(I18nManager.class), factory, mongo, Clock.systemUTC());
+                gateway,
+                properties,
+                repository,
+                settings,
+                mock(I18nManager.class),
+                factory,
+                mongo,
+                Clock.systemUTC(),
+                new MemberOfTheWeekVoteCounter(mongo),
+                new MemberOfTheWeekRoleUpdater(gateway));
 
         when(repository.findFirstByGuildIdAndStatusOrderByStartsAtDesc("1", MemberOfTheWeekRoundStatus.OPEN))
                 .thenReturn(Mono.just(round));
+        when(repository.findByGuildIdAndStatusAndClosedAtNotNullOrderByClosedAtDesc(
+                        anyString(), eq(MemberOfTheWeekRoundStatus.CLOSED)))
+                .thenReturn(Flux.empty());
+        when(mongo.updateFirst(any(Query.class), any(Update.class), eq(MemberOfTheWeekRound.class)))
+                .thenReturn(Mono.just(mock(UpdateResult.class)));
         when(mongo.aggregate(any(Aggregation.class), eq("member_of_the_week_votes"), eq(Document.class)))
                 .thenReturn(Flux.empty());
         when(mongo.count(any(Query.class), eq("member_of_the_week_votes"))).thenReturn(Mono.just(0L));
@@ -134,7 +150,9 @@ class MemberOfTheWeekRoundServiceTest {
                 mock(I18nManager.class),
                 factory,
                 mongo,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                new MemberOfTheWeekVoteCounter(mongo),
+                new MemberOfTheWeekRoleUpdater(gateway));
 
         when(settingsRepository.findAll()).thenReturn(Flux.just(firstSettings, secondSettings));
         when(settingsRepository.findById("guild-1")).thenReturn(Mono.just(firstSettings));
@@ -175,6 +193,7 @@ class MemberOfTheWeekRoundServiceTest {
         var repository = mock(MemberOfTheWeekRoundRepository.class);
         var settingsRepository = mock(GuildSettingsRepository.class);
         var settings = GuildSettings.builder().id("guild-1").build();
+        var mongo = mock(ReactiveMongoTemplate.class);
         var service = new MemberOfTheWeekRoundService(
                 gateway,
                 new MemberOfTheWeekProperties("UTC", "", Duration.ofDays(7)),
@@ -182,8 +201,10 @@ class MemberOfTheWeekRoundServiceTest {
                 settingsRepository,
                 mock(I18nManager.class),
                 mock(MemberOfTheWeekMessageFactory.class),
-                mock(ReactiveMongoTemplate.class),
-                Clock.systemUTC());
+                mongo,
+                Clock.systemUTC(),
+                new MemberOfTheWeekVoteCounter(mongo),
+                new MemberOfTheWeekRoleUpdater(gateway));
         when(settingsRepository.findById("guild-1")).thenReturn(Mono.just(settings));
 
         assertThat(service.openRound("guild-1").block()).isNull();

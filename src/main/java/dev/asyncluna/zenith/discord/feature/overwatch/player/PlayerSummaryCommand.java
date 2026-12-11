@@ -4,6 +4,7 @@ import dev.asyncluna.zenith.core.integration.overfastapi.OverfastApiService;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.PlayerCompetitiveRank;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.PlayerSummary;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.RoleRank;
+import dev.asyncluna.zenith.core.util.TextUtils;
 import dev.asyncluna.zenith.discord.command.BotCommand;
 import dev.asyncluna.zenith.discord.command.Command;
 import dev.asyncluna.zenith.discord.command.CommandContext;
@@ -12,13 +13,15 @@ import dev.asyncluna.zenith.discord.util.EmbedUtils;
 import discord4j.core.object.command.ApplicationCommandOption;
 import discord4j.core.spec.EmbedCreateSpec;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.text.WordUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 @Component
 @RequiredArgsConstructor
-@Command(name = "player_summary", description = "Get summary and competitive ranks for an Overwatch player.")
+@Command(
+        name = "player_summary",
+        description = "Get summary and competitive ranks for an Overwatch player.",
+        descriptionPl = "Pobierz podsumowanie i rangi rywalizacyjne gracza Overwatch.")
 @CommandOption(
         name = "player_id",
         description = "The BattleTag (e.g LUNAÃ‡Æ’#2788).",
@@ -29,7 +32,7 @@ public class PlayerSummaryCommand implements BotCommand {
 
     @Override
     public Mono<?> handle(CommandContext ctx) {
-        String playerId = ctx.getOptionAsString("player_id").orElseThrow();
+        String playerId = ctx.requireOptionAsString("player_id");
 
         return overfastApiService
                 .getPlayerSummary(playerId)
@@ -133,7 +136,7 @@ public class PlayerSummaryCommand implements BotCommand {
                     .append(" ")
                     .append(roleLabel)
                     .append(": **")
-                    .append(WordUtils.capitalizeFully(roleRank.division()))
+                    .append(TextUtils.capitalizeFully(roleRank.division()))
                     .append(" ")
                     .append(roleRank.tier())
                     .append("**");

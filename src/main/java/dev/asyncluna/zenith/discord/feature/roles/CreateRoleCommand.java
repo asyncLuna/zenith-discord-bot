@@ -1,5 +1,6 @@
 package dev.asyncluna.zenith.discord.feature.roles;
 
+import dev.asyncluna.zenith.core.util.HttpUtils;
 import dev.asyncluna.zenith.discord.command.BotCommand;
 import dev.asyncluna.zenith.discord.command.Command;
 import dev.asyncluna.zenith.discord.command.CommandContext;
@@ -11,6 +12,8 @@ import discord4j.core.object.entity.Guild;
 import discord4j.core.object.entity.User;
 import discord4j.core.spec.RoleCreateSpec;
 import discord4j.rest.util.Color;
+import discord4j.rest.util.Permission;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Map;
@@ -19,7 +22,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 @Component
@@ -27,7 +29,8 @@ import reactor.core.publisher.Mono;
 @Command(
         name = "create_role",
         description = "Create a colored role and assign it to a user.",
-        defaultMemberPermissions = "268435456", // MANAGE_ROLES
+        descriptionPl = "Utwórz kolorową rolę i przypisz ją użytkownikowi.",
+        defaultMemberPermissions = Permission.MANAGE_ROLES,
         ephemeral = true)
 @CommandOption(
         name = "role_name",
@@ -56,6 +59,8 @@ public class CreateRoleCommand implements BotCommand {
             "gif", "image/gif",
             "webp", "image/webp");
     private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("^#?([0-9a-fA-F]{6})$");
+    private static final int MAX_ICON_BYTES = 256 * 1024;
+    private static final Duration ICON_DOWNLOAD_TIMEOUT = Duration.ofSeconds(10);
 
     @Override
     public Mono<?> handle(CommandContext ctx) {
@@ -100,7 +105,17 @@ public class CreateRoleCommand implements BotCommand {
         return guild.getMemberById(user.getId())
                 .switchIfEmpty(Mono.error(new CommandException(ctx.localize("create_role.error.user_not_found"))))
                 .flatMap(member -> guild.createRole(roleSpec)
-                        .flatMap(role -> member.addRole(role.getId()).thenReturn(role))
+                        .flatMap(role -> member.addRole(role.getId())
+                                .thenReturn(role)
+                                // Do not leave an orphaned role behind when assignment fails.
+                                .onErrorResume(error -> role.delete()
+                                        .onErrorResume(deleteError -> {
+                                            log.warn(
+                                                    "Failed to delete role '{}' after assignment failure",
+                                                    role.getId().asString());
+                                            return Mono.empty();
+                                        })
+                                        .then(Mono.error(error))))
                         .flatMap(role -> ctx.editReply(ctx.localize(
                                 "create_role.success",
                                 role.getMention(),
@@ -132,12 +147,16 @@ public class CreateRoleCommand implements BotCommand {
         return Mono.defer(() -> {
             String mimeType = resolveImageMimeType(attachment)
                     .orElseThrow(() -> new CommandException(ctx.localize("create_role.error.invalid_icon")));
+            if (attachment.getSize() > MAX_ICON_BYTES) {
+                throw new CommandException(ctx.localize("create_role.error.invalid_icon"));
+            }
 
-            return WebClient.create()
+            return HttpUtils.WEB_CLIENT
                     .get()
                     .uri(attachment.getUrl())
                     .retrieve()
                     .bodyToMono(byte[].class)
+                    .timeout(ICON_DOWNLOAD_TIMEOUT)
                     .map(bytes -> "data:" + mimeType + ";base64,"
                             + Base64.getEncoder().encodeToString(bytes))
                     .onErrorResume(exception -> {

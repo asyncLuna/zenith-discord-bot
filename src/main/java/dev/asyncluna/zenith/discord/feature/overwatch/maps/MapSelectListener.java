@@ -3,11 +3,8 @@ package dev.asyncluna.zenith.discord.feature.overwatch.maps;
 import dev.asyncluna.zenith.core.i18n.I18nManager;
 import dev.asyncluna.zenith.core.i18n.SupportedLocale;
 import dev.asyncluna.zenith.core.integration.overfastapi.OverfastApiService;
-import dev.asyncluna.zenith.core.integration.overfastapi.dto.Map;
-import dev.asyncluna.zenith.discord.feature.overwatch.maps.MapCommand.MapSession;
 import dev.asyncluna.zenith.discord.listener.EventListener;
 import dev.asyncluna.zenith.discord.settings.GuildSettingsProvider;
-import dev.asyncluna.zenith.discord.util.EmbedUtils;
 import discord4j.common.util.Snowflake;
 import discord4j.core.event.domain.interaction.SelectMenuInteractionEvent;
 import discord4j.core.object.component.ActionRow;
@@ -15,11 +12,8 @@ import discord4j.core.spec.EmbedCreateSpec;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.text.WordUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -30,7 +24,8 @@ public class MapSelectListener implements EventListener<SelectMenuInteractionEve
     private final OverfastApiService overfastApiService;
     private final GuildSettingsProvider guildSettingsProvider;
     private final I18nManager i18nManager;
-    private final MapCommand mapCommand;
+    private final MapSessionManager sessionManager;
+    private final MapViewFactory viewFactory;
 
     @Override
     public Mono<Void> execute(SelectMenuInteractionEvent event) {
@@ -44,7 +39,7 @@ public class MapSelectListener implements EventListener<SelectMenuInteractionEve
 
         String sessionId = parts[1];
 
-        MapSession session = mapCommand.getSessionCache().getIfPresent(sessionId);
+        MapSession session = sessionManager.get(sessionId);
         String guildIdStr =
                 event.getInteraction().getGuildId().map(Snowflake::asString).orElse("");
 
@@ -69,14 +64,14 @@ public class MapSelectListener implements EventListener<SelectMenuInteractionEve
                     }
 
                     String selectedMapKey = event.getValues().getFirst();
-                    session.setSelectedMapKey(selectedMapKey.toLowerCase());
+                    session.setSelectedMapKey(selectedMapKey.toLowerCase(Locale.ROOT));
 
                     return overfastApiService
                             .getMaps(session.gamemode())
                             .filter(map -> map.key().equalsIgnoreCase(selectedMapKey))
                             .next()
                             .flatMap(map -> {
-                                EmbedCreateSpec embed = createMapEmbed(map, currentLocale);
+                                EmbedCreateSpec embed = viewFactory.createMapEmbed(map, currentLocale);
 
                                 List<ActionRow> layoutComponents = new ArrayList<>();
                                 event.getMessage().ifPresent(message -> message.getComponents()
@@ -90,30 +85,5 @@ public class MapSelectListener implements EventListener<SelectMenuInteractionEve
                             });
                 })
                 .then();
-    }
-
-    private EmbedCreateSpec createMapEmbed(Map map, Locale currentLocale) {
-        EmbedCreateSpec.Builder embedBuilder =
-                EmbedCreateSpec.builder().title(map.name()).color(EmbedUtils.DEFAULT_COLOR);
-
-        if (!StringUtils.isBlank(map.location()))
-            embedBuilder.addField(i18nManager.localize("map.location", currentLocale), map.location(), true);
-
-        if (!StringUtils.isBlank(map.countryCode()))
-            embedBuilder.addField(
-                    i18nManager.localize("map.country_code", currentLocale),
-                    map.countryCode().toUpperCase(),
-                    true);
-
-        if (map.gamemodes() != null && !map.gamemodes().isEmpty()) {
-            String modesList = map.gamemodes().stream()
-                    .map(mode -> WordUtils.capitalizeFully(mode.replace("-", " ")))
-                    .collect(Collectors.joining(", "));
-            embedBuilder.addField(i18nManager.localize("map.gamemodes", currentLocale), modesList, false);
-        }
-
-        if (!StringUtils.isBlank(map.screenshot())) embedBuilder.image(map.screenshot());
-
-        return embedBuilder.build();
     }
 }

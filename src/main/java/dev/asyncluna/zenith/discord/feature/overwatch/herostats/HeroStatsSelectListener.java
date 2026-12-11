@@ -5,7 +5,6 @@ import dev.asyncluna.zenith.core.i18n.SupportedLocale;
 import dev.asyncluna.zenith.core.integration.overfastapi.OverfastApiService;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.HeroShort;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.HeroStatsSummary;
-import dev.asyncluna.zenith.discord.feature.overwatch.herostats.HeroStatsCommand.HeroStatsSession;
 import dev.asyncluna.zenith.discord.listener.EventListener;
 import dev.asyncluna.zenith.discord.settings.GuildSettingsProvider;
 import discord4j.common.util.Snowflake;
@@ -26,7 +25,7 @@ public class HeroStatsSelectListener implements EventListener<SelectMenuInteract
     private final OverfastApiService overfastApiService;
     private final GuildSettingsProvider guildSettingsProvider;
     private final I18nManager i18nManager;
-    private final HeroStatsCommand heroStatsCommand;
+    private final HeroStatsSessionManager sessionManager;
     private final HeroStatsSelectionRenderer renderer;
 
     @Override
@@ -44,7 +43,7 @@ public class HeroStatsSelectListener implements EventListener<SelectMenuInteract
     }
 
     private Mono<Void> handleSelection(SelectMenuInteractionEvent event, HeroSelection selection, Locale locale) {
-        HeroStatsSession session = heroStatsCommand.getSessionCache().getIfPresent(selection.sessionId());
+        HeroStatsSession session = sessionManager.get(selection.sessionId());
         if (session == null) {
             return replyWithError(event, "error.menu_interaction_expired", locale, "hero_stats");
         }

@@ -22,7 +22,10 @@ import reactor.core.publisher.Mono;
 
 @Component
 @RequiredArgsConstructor
-@Command(name = "uwulock", description = "Manage user uwu blocks.")
+@Command(
+        name = "uwulock",
+        description = "Manage user uwu blocks.",
+        descriptionPl = "Zarządzaj blokadami uwu użytkowników.")
 @CommandOption(
         name = "apply",
         description = "Lock a user into talking only in uwu speak.",
@@ -49,6 +52,10 @@ import reactor.core.publisher.Mono;
         name = "list",
         description = "List all users currently caught in an uwu lock.",
         type = ApplicationCommandOption.Type.SUB_COMMAND)
+@CommandOption(
+        name = "clear",
+        description = "Release all users from the shackles of uwu speak.",
+        type = ApplicationCommandOption.Type.SUB_COMMAND)
 public class UwuLockCommand implements BotCommand {
     private static final Color EMBED_COLOR = Color.of(0x36393f);
 
@@ -72,10 +79,12 @@ public class UwuLockCommand implements BotCommand {
                     boolean hasApply = ctx.getEvent().getOption("apply").isPresent();
                     boolean hasRemove = ctx.getEvent().getOption("remove").isPresent();
                     boolean hasList = ctx.getEvent().getOption("list").isPresent();
+                    boolean hasClear = ctx.getEvent().getOption("clear").isPresent();
 
                     if (hasApply) return handleApply(ctx);
                     if (hasRemove) return handleRemove(ctx);
                     if (hasList) return handleList(ctx);
+                    if (hasClear) return handleClear(ctx);
 
                     return Mono.error(new CommandException(ctx.localize("uwulock.error.generic")));
                 }));
@@ -164,6 +173,22 @@ public class UwuLockCommand implements BotCommand {
                                     .color(EMBED_COLOR)
                                     .title(ctx.localize("uwulock.list.title"))
                                     .description(mentionsList)
+                                    .build());
+                })
+                .onErrorResume(exception -> Mono.error(new CommandException(ctx.localize("uwulock.error.generic"))));
+    }
+
+    private Mono<?> handleClear(CommandContext ctx) {
+        return uwuLockService
+                .unlockAllUsersAsync()
+                .flatMap(removedCount -> {
+                    String description = removedCount == 0
+                            ? ctx.localize("uwulock.clear.empty")
+                            : ctx.localize("uwulock.clear.success", removedCount);
+                    return ctx.editReply()
+                            .withEmbeds(EmbedCreateSpec.builder()
+                                    .color(EMBED_COLOR)
+                                    .description(description)
                                     .build());
                 })
                 .onErrorResume(exception -> Mono.error(new CommandException(ctx.localize("uwulock.error.generic"))));

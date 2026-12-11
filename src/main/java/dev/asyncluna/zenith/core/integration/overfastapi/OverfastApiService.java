@@ -8,7 +8,6 @@ import dev.asyncluna.zenith.core.integration.overfastapi.dto.Map;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.PlayerCareerStats;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.PlayerSummary;
 import dev.asyncluna.zenith.core.integration.overfastapi.dto.RoleDetail;
-import dev.asyncluna.zenith.core.util.HttpUtils;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
@@ -34,19 +33,13 @@ public class OverfastApiService {
 
     public Flux<HeroShort> getHeroes(
             OverfastApiQueryParam.Role role, OverfastApiQueryParam.Locale locale, String gamemode) {
-        log.info("Fetching heroes from Overfast API with role={}, locale={}, gamemode={}", role, locale, gamemode);
+        log.debug("Fetching heroes from Overfast API with role={}, locale={}, gamemode={}", role, locale, gamemode);
 
         String roleKey = role != null ? role.toString() : OverfastApiCache.ALL_KEY;
         String localeKey = locale != null ? locale.toString() : OverfastApiQueryParam.Locale.EN_US.toString();
         String gameKey = gamemode != null ? gamemode : OverfastApiCache.ALL_KEY;
 
         String cacheKey = String.format("heroes:role:%s:locale:%s:game:%s", roleKey, localeKey, gameKey);
-
-        OverfastApiQueryParams queryParams = OverfastApiQueryParams.builder()
-                .role(role)
-                .locale(locale)
-                .gamemode(gamemode)
-                .build();
 
         Function<UriBuilder, URI> uriFunction = builder -> {
             UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(OverfastApiEndpoint.BASE_URL)
@@ -58,7 +51,6 @@ public class OverfastApiService {
         };
 
         return client.get(OverfastApiEndpoint.GET_A_LIST_OF_HEROES, cacheKey, uriFunction, HeroShort[].class)
-                .contextWrite(context -> context.put(HttpUtils.PARAM_CONTEXT_KEY, queryParams.asMap()))
                 .flatMapMany(Flux::fromArray);
     }
 
@@ -112,16 +104,6 @@ public class OverfastApiService {
                 "heroStats:platform:%s:gamemode:%s:region:%s:role:%s:map:%s:competitiveDivision:%s:orderBy:%s",
                 platformKey, gameKey, regionKey, roleKey, mapKey, competitiveDivisionKey, orderByKey);
 
-        OverfastApiQueryParams queryParams = OverfastApiQueryParams.builder()
-                .platform(platform)
-                .gamemode(gamemode)
-                .region(region)
-                .role(role)
-                .map(map)
-                .competitiveDivision(competitiveDivision)
-                .orderBy(orderBy)
-                .build();
-
         Function<UriBuilder, URI> uriFunction = builder -> {
             UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(OverfastApiEndpoint.BASE_URL)
                     .path(OverfastApiEndpoint.GET_HERO_STATS.getPath());
@@ -141,7 +123,6 @@ public class OverfastApiService {
         };
 
         return client.get(OverfastApiEndpoint.GET_HERO_STATS, cacheKey, uriFunction, HeroStatsSummary[].class)
-                .contextWrite(context -> context.put(HttpUtils.PARAM_CONTEXT_KEY, queryParams.asMap()))
                 .flatMapMany(Flux::fromArray);
     }
 
@@ -150,14 +131,11 @@ public class OverfastApiService {
     }
 
     public Flux<Map> getMaps(String gamemode) {
-        log.info("Fetching maps from Overfast API with gamemode={}", gamemode);
+        log.debug("Fetching maps from Overfast API with gamemode={}", gamemode);
 
         String gamemodeKey = gamemode != null ? gamemode : OverfastApiCache.ALL_KEY;
 
         String cacheKey = String.format("maps:gamemode:%s", gamemodeKey);
-
-        OverfastApiQueryParams queryParams =
-                OverfastApiQueryParams.builder().gamemode(gamemode).build();
 
         Function<UriBuilder, URI> uriFunction = builder -> {
             UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(OverfastApiEndpoint.BASE_URL)
@@ -167,7 +145,6 @@ public class OverfastApiService {
         };
 
         return client.get(OverfastApiEndpoint.GET_A_LIST_OF_MAPS, cacheKey, uriFunction, Map[].class)
-                .contextWrite(context -> context.put(HttpUtils.PARAM_CONTEXT_KEY, queryParams.asMap()))
                 .flatMapMany(Flux::fromArray);
     }
 
@@ -176,14 +153,11 @@ public class OverfastApiService {
     }
 
     public Mono<Hero> getHeroData(String heroKey, OverfastApiQueryParam.Locale locale) {
-        log.info("Fetching hero data from Overfast API for heroKey={} with locale={}", heroKey, locale);
+        log.debug("Fetching hero data from Overfast API for heroKey={} with locale={}", heroKey, locale);
 
         String localeKey = locale != null ? locale.toString() : OverfastApiQueryParam.Locale.EN_US.toString();
 
         String cacheKey = String.format("heroData:heroKey:%s:locale:%s", heroKey, localeKey);
-
-        OverfastApiQueryParams queryParams =
-                OverfastApiQueryParams.builder().heroKey(heroKey).locale(locale).build();
 
         Function<UriBuilder, URI> uriFunction = builder -> {
             UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(OverfastApiEndpoint.BASE_URL)
@@ -192,8 +166,7 @@ public class OverfastApiService {
             return uriBuilder.build().toUri();
         };
 
-        return client.get(OverfastApiEndpoint.GET_HERO_DATA, cacheKey, uriFunction, Hero.class)
-                .contextWrite(context -> context.put(HttpUtils.PARAM_CONTEXT_KEY, queryParams.asMap()));
+        return client.get(OverfastApiEndpoint.GET_HERO_DATA, cacheKey, uriFunction, Hero.class);
     }
 
     public Flux<RoleDetail> getRoles() {
@@ -201,14 +174,11 @@ public class OverfastApiService {
     }
 
     public Flux<RoleDetail> getRoles(OverfastApiQueryParam.Locale locale) {
-        log.info("Fetching roles from Overfast API with locale={}", locale);
+        log.debug("Fetching roles from Overfast API with locale={}", locale);
 
         String localeKey = locale != null ? locale.toString() : OverfastApiQueryParam.Locale.EN_US.toString();
 
         String cacheKey = String.format("roles:locale:%s", localeKey);
-
-        OverfastApiQueryParams queryParams =
-                OverfastApiQueryParams.builder().locale(locale).build();
 
         Function<UriBuilder, URI> uriFunction = builder -> {
             UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(OverfastApiEndpoint.BASE_URL)
@@ -218,12 +188,11 @@ public class OverfastApiService {
         };
 
         return client.get(OverfastApiEndpoint.GET_A_LIST_OF_ROLES, cacheKey, uriFunction, RoleDetail[].class)
-                .contextWrite(context -> context.put(HttpUtils.PARAM_CONTEXT_KEY, queryParams.asMap()))
                 .flatMapMany(Flux::fromArray);
     }
 
     public Mono<PlayerSummary> getPlayerSummary(String playerId) {
-        log.info("Fetching player summary from Overfast API for playerId={}", playerId);
+        log.debug("Fetching player summary from Overfast API for playerId={}", playerId);
 
         String formattedPlayerId = normalizePlayerId(playerId);
         String cacheKey = String.format("playerSummary:id:%s", formattedPlayerId);
@@ -239,7 +208,7 @@ public class OverfastApiService {
     }
 
     public Mono<PlayerCareerStats> getPlayerCareerStats(String playerId, String gamemode) {
-        log.info("Fetching career stats from Overfast API for playerId={}, gamemode={}", playerId, gamemode);
+        log.debug("Fetching career stats from Overfast API for playerId={}, gamemode={}", playerId, gamemode);
         String formattedPlayerId = normalizePlayerId(playerId);
         String cacheKey = String.format("playerCareerStats:id:%s:gamemode:%s", formattedPlayerId, gamemode);
 

@@ -14,12 +14,14 @@ import discord4j.rest.util.AllowedMentions;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 /** Handles the Discord-specific message transformation for the Uwu Lock feature. */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class UwuLockMessageProcessor {
     private static final Pattern URL_PATTERN = Pattern.compile(
             "^(https?://)?([a-zA-Z0-9\\-_]+\\.)+[a-zA-Z]{2,}(/[\\w\\-_~:/?#\\[\\]@!$&'()*+,;=.\\u00A0-\\uFFFF]*)?$");
@@ -44,9 +46,17 @@ public class UwuLockMessageProcessor {
                         return Mono.empty();
                     }
 
-                    return parentChannel.flatMap(parent -> message.delete()
-                            .then(findOrCreateWebhook(parent))
-                            .flatMap(webhook -> executeReplacement(webhook, member, message, threadId)));
+                    // Post the replacement first and only then delete the original: if posting fails the
+                    // original message is preserved instead of being lost.
+                    return parentChannel.flatMap(parent -> findOrCreateWebhook(parent)
+                            .flatMap(webhook -> executeReplacement(webhook, member, message, threadId))
+                            .then(message.delete().onErrorResume(error -> {
+                                log.warn(
+                                        "Replacement posted but deleting the uwu-locked original failed | message={}",
+                                        message.getId().asString(),
+                                        error);
+                                return Mono.empty();
+                            })));
                 })
                 .then();
     }

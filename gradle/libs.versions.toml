@@ -1,0 +1,18 @@
+[versions]
+springBoot = "4.0.6"
+springDependencyManagement = "1.1.7"
+spotless = "7.0.2"
+sentry = "8.64.0"
+discord4j = "3.3.3"
+testcontainers = "1.21.4"
+
+[libraries]
+discord4j-core = { module = "com.discord4j:discord4j-core", version.ref = "discord4j" }
+sentry-bom = { module = "io.sentry:sentry-bom", version.ref = "sentry" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter", version.ref = "testcontainers" }
+testcontainers-mongodb = { module = "org.testcontainers:mongodb", version.ref = "testcontainers" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

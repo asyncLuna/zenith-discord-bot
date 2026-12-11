@@ -25,7 +25,10 @@ import reactor.core.publisher.Mono;
 
 @Component
 @RequiredArgsConstructor
-@Command(name = "animal", description = "Send a random animal image and fact.")
+@Command(
+        name = "animal",
+        description = "Send a random animal image and fact.",
+        descriptionPl = "Wyślij losowy obraz i ciekawostkę o zwierzęciu.")
 @CommandOption(
         name = "type",
         description = "Animal type, e.g. cat, dog, capybara",

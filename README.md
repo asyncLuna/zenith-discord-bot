@@ -148,11 +148,10 @@ Do not commit `.env` files, bot tokens, database passwords, or Sentry DSNs.
 
 ## Docker Compose
 
-Copy and edit `.env` to set the Discord token and MongoDB credentials. Docker Compose reads this file; a locally launched Gradle process does not load it automatically. Then build the application JAR and start MongoDB and the bot:
+Copy and edit `.env` to set the Discord token and MongoDB credentials. Docker Compose reads this file; a locally launched Gradle process does not load it automatically. Then start MongoDB and the bot — the multi-stage `Dockerfile` compiles the application JAR inside the image, so no host-side `bootJar` build is required:
 
 ```powershell
 Copy-Item .env.example .env
-.\gradlew.bat clean bootJar
 docker compose up --build -d
 ```
 
@@ -178,7 +177,7 @@ Check formatting, run the tests, and build the executable Spring Boot JAR with:
 .\gradlew.bat spotlessCheck clean test bootJar
 ```
 
-The JAR is written to `build/libs/`. The tests cover the Spring application context, uwulock behavior, and Member of the Week failure handling. The context test needs MongoDB configured through `SPRING_MONGODB_URI`; it mocks the Discord gateway and does not need a bot token.
+The JAR is written to `build/libs/`. The tests cover the Spring application context, uwulock behavior (including clearing all locks), Member of the Week failure handling and recovery, the cached HTTP clients, and English/Polish localization parity. A JaCoCo coverage report is generated with the tests and uploaded by CI. The context test needs MongoDB configured through `SPRING_MONGODB_URI`; it mocks the Discord gateway and does not need a bot token.
 
 GitHub Actions runs formatting checks, tests, and a JAR build on pushes, pull requests, and manual runs. The workflow uses Ubuntu 24.04, Temurin JDK 21.0.12+8.0.LTS, the checked-in Gradle wrapper, and an ephemeral MongoDB 7.0.41 service. Gradle resolves dependencies from Google's Maven Central mirror first and falls back to Maven Central if an artifact is unavailable there; the Gradle Plugin Portal remains configured for plugin markers and plugins. CI uses MongoDB 7 because MongoDB 8.3.4 currently refuses to start on the GitHub-hosted runner kernel (SERVER-121912); the service is only for tests and does not change the MongoDB 8.3.4 version used by Docker Compose. Do not downgrade an existing MongoDB deployment or reuse its data directory with an older MongoDB image. Pull requests and runs on non-default branches do not publish artifacts or releases. A successful push to the default branch or manual run on that branch uploads the tested JAR as a workflow artifact and creates a GitHub Release and matching tag.
 

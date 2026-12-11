@@ -9,7 +9,11 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 @Component
-@Command(name = "ping", description = "Check the bot's latency.", ephemeral = true)
+@Command(
+        name = "ping",
+        description = "Check the bot's latency.",
+        descriptionPl = "Sprawdź opóźnienie bota.",
+        ephemeral = true)
 public class PingCommand implements BotCommand {
     @Override
     public Mono<?> handle(CommandContext ctx) {

@@ -4,6 +4,7 @@ import dev.asyncluna.zenith.core.model.UwuLock;
 import dev.asyncluna.zenith.core.repository.UwuLockRepository;
 import discord4j.core.event.domain.message.MessageCreateEvent;
 import discord4j.core.object.entity.Member;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,6 +15,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +31,7 @@ public class UwuLockService {
                 .findAll()
                 .map(UwuLock::discordId)
                 .doOnNext(lockedUserIds::add)
+                .retryWhen(Retry.backoff(3, Duration.ofSeconds(1)))
                 .doOnComplete(this::logLocksLoaded)
                 .doOnError(this::logLockLoadFailure)
                 .onErrorComplete()
@@ -56,18 +59,26 @@ public class UwuLockService {
 
     public Mono<Boolean> lockUserAsync(String userId) {
         if (lockedUserIds.contains(userId)) return Mono.just(false);
-        return uwuLockRepository
-                .save(new UwuLock(userId, Instant.now()))
-                .doOnSuccess(saved -> lockedUserIds.add(userId))
-                .thenReturn(true);
+        // Set.add is the atomic gate: concurrent calls may both save (upsert), but only one reports success.
+        return uwuLockRepository.save(new UwuLock(userId, Instant.now())).map(saved -> lockedUserIds.add(userId));
     }
 
     public Mono<Boolean> unlockUserAsync(String userId) {
         if (!lockedUserIds.contains(userId)) return Mono.just(false);
-        return uwuLockRepository
-                .deleteById(userId)
-                .then(Mono.fromRunnable(() -> lockedUserIds.remove(userId)))
-                .thenReturn(true);
+        return uwuLockRepository.deleteById(userId).then(Mono.fromSupplier(() -> lockedUserIds.remove(userId)));
+    }
+
+    public Mono<Long> unlockAllUsersAsync() {
+        return uwuLockRepository.count().flatMap(count -> {
+            if (count == 0) {
+                lockedUserIds.clear();
+                return Mono.just(0L);
+            }
+            return uwuLockRepository
+                    .deleteAll()
+                    .then(Mono.fromRunnable(lockedUserIds::clear))
+                    .thenReturn(count);
+        });
     }
 
     public Flux<UwuLock> getLockedUsers() {

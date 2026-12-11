@@ -1,7 +1,6 @@
 package dev.asyncluna.zenith.core.integration.animalapi;
 
-import dev.asyncluna.zenith.core.util.HttpUtils;
-import java.io.IOException;
+import dev.asyncluna.zenith.core.integration.CachedWebClient;
 import java.net.URI;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -15,10 +14,12 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 @Slf4j
 public class AnimalApiService {
+
     private final AnimalApiCache cache;
+    private final CachedWebClient cachedWebClient;
 
     public Mono<String> getRandomAnimalImageUrl(AnimalApiType animalType) {
-        log.info("Fetching random animal image URL from Animality API for animalType={}", animalType);
+        log.debug("Fetching random animal image URL from Animality API for animalType={}", animalType);
 
         String cacheKey = "image:" + animalType.getApiName();
         Function<UriBuilder, URI> uriFunction =
@@ -32,7 +33,7 @@ public class AnimalApiService {
     }
 
     public Mono<String> getRandomAnimalFact(AnimalApiType animalType) {
-        log.info("Fetching random animal fact from Animality API for animalType={}", animalType);
+        log.debug("Fetching random animal fact from Animality API for animalType={}", animalType);
 
         String cacheKey = "fact:" + animalType.getApiName();
         Function<UriBuilder, URI> uriFunction =
@@ -46,7 +47,7 @@ public class AnimalApiService {
     }
 
     public Mono<AnimalApiResponse> getRandomAnimalImageAndFact(AnimalApiType animalType) {
-        log.info("Fetching random animal image and fact from Animality API for animalType={}", animalType);
+        log.debug("Fetching random animal image and fact from Animality API for animalType={}", animalType);
 
         String cacheKey = "all:" + animalType.getApiName();
         Function<UriBuilder, URI> uriFunction =
@@ -60,44 +61,12 @@ public class AnimalApiService {
 
     private <T> Mono<T> getWithCache(
             AnimalApiEndpoint endpoint, String cacheKey, Function<UriBuilder, URI> uriFunction, Class<T> type) {
-        T cached = cache.get(endpoint, cacheKey, type);
-        if (cached != null) {
-            log.info("Cache hit for endpoint={} with cacheKey={}", endpoint, cacheKey);
-            return Mono.just(cached);
-        }
-
-        return HttpUtils.WEB_CLIENT
-                .get()
-                .uri(uriBuilder -> {
-                    URI finalUri = uriFunction.apply(uriBuilder);
-                    log.info("Outbound WebClient executing URI request layout: {}", finalUri);
-                    return finalUri;
-                })
-                .retrieve()
-                .bodyToMono(String.class)
-                .doOnNext(json -> logJsonResponse(endpoint, json))
-                .map(json -> HttpUtils.OBJECT_MAPPER.readValue(json, type))
-                .onErrorMap(
-                        IOException.class,
-                        exception -> new RuntimeException("Failed to parse JSON response", exception))
-                .doOnNext(response -> cacheResponse(endpoint, cacheKey, response))
-                .then(Mono.defer(() -> {
-                    T response = cache.get(endpoint, cacheKey, type);
-                    if (response != null) {
-                        log.info("Cache updated for endpoint={} with cacheKey={}", endpoint, cacheKey);
-                        return Mono.just(response);
-                    } else {
-                        log.warn("Failed to find cached item after population for key={}", cacheKey);
-                        return Mono.empty();
-                    }
-                }));
-    }
-
-    private void logJsonResponse(AnimalApiEndpoint endpoint, String json) {
-        log.info("Received JSON response for endpoint={}: {}", endpoint, json);
-    }
-
-    private <T> void cacheResponse(AnimalApiEndpoint endpoint, String cacheKey, T response) {
-        cache.put(endpoint, cacheKey, response, endpoint.getTtlSeconds());
+        return cachedWebClient.get(
+                "animal:" + endpoint.name(),
+                cacheKey,
+                () -> cache.get(endpoint, cacheKey, type),
+                response -> cache.put(endpoint, cacheKey, response, endpoint.getTtlSeconds()),
+                uriFunction,
+                type);
     }
 }

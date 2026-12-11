@@ -1,10 +1,5 @@
 package dev.asyncluna.zenith.memberoftheweek;
 
-import static org.springframework.data.mongodb.core.aggregation.Aggregation.group;
-import static org.springframework.data.mongodb.core.aggregation.Aggregation.match;
-import static org.springframework.data.mongodb.core.aggregation.Aggregation.newAggregation;
-import static org.springframework.data.mongodb.core.aggregation.Aggregation.sort;
-
 import dev.asyncluna.zenith.core.i18n.I18nManager;
 import dev.asyncluna.zenith.core.i18n.SupportedLocale;
 import dev.asyncluna.zenith.core.model.GuildSettings;
@@ -25,11 +20,8 @@ import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.bson.Document;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
-import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -51,37 +43,44 @@ public class MemberOfTheWeekRoundService {
     private final MemberOfTheWeekMessageFactory messageFactory;
     private final ReactiveMongoTemplate mongoTemplate;
     private final Clock memberOfTheWeekClock;
+    private final MemberOfTheWeekVoteCounter voteCounter;
+    private final MemberOfTheWeekRoleUpdater roleUpdater;
 
     public Mono<Void> rotateRounds() {
         log.info("Rotating Member of the Week voting round");
 
-        return guildSettingsRepository
+        Flux<MemberOfTheWeekRound> rotations = guildSettingsRepository
                 .findAll()
-                .collectMap(GuildSettings::getId)
-                .flatMapMany(settingsByGuild -> Flux.fromIterable(settingsByGuild.values())
-                        .filter(this::hasVotingChannel)
-                        .concatMap(settings -> rotateRound(settings.getId())
-                                .doOnNext(this::logRoundRotated)
-                                .onErrorResume(error -> {
-                                    logRotationFailure(settings.getId(), error);
-                                    return Mono.empty();
-                                }))
-                        .thenMany(roundRepository
-                                .findByStatus(MemberOfTheWeekRoundStatus.OPEN)
-                                .filter(round -> !hasVotingChannel(settingsByGuild.get(round.getGuildId())))
-                                .concatMap(round -> closeCurrentRound(round.getGuildId())
-                                        .onErrorResume(error -> {
-                                            logRotationFailure(round.getGuildId(), error);
-                                            return Mono.empty();
-                                        }))))
-                .then();
+                .filter(this::hasVotingChannel)
+                .concatMap(settings -> rotateRound(settings.getId())
+                        .doOnNext(this::logRoundRotated)
+                        .onErrorResume(error -> {
+                            logRotationFailure(settings.getId(), error);
+                            return Mono.empty();
+                        }));
+
+        // Any still-open round whose guild no longer has a voting channel configured gets closed.
+        // This subscribes only after rotations complete, so freshly opened rounds are not affected.
+        Flux<Void> closeOrphans = roundRepository
+                .findByStatus(MemberOfTheWeekRoundStatus.OPEN)
+                .concatMap(round -> hasVotingChannel(round.getGuildId())
+                        .flatMap(hasChannel -> hasChannel
+                                ? Mono.<Void>empty()
+                                : closeCurrentRound(round.getGuildId()).then().onErrorResume(error -> {
+                                    logRotationFailure(round.getGuildId(), error);
+                                    return Mono.<Void>empty();
+                                })));
+
+        return rotations.thenMany(closeOrphans).then();
     }
 
     public Mono<MemberOfTheWeekRound> rotateRound(String guildId) {
         log.info("Rotating Member of the Week voting round | guildId={}", guildId);
-        return getGuildSettings(guildId).filter(this::hasVotingChannel).flatMap(settings -> isPaused(guildId)
-                .flatMap(paused ->
-                        paused ? Mono.empty() : closeCurrentRound(guildId).then(openNewRound(guildId, settings))));
+        return getGuildSettings(guildId)
+                .filter(this::hasVotingChannel)
+                .flatMap(settings -> settings.isMemberOfTheWeekPaused()
+                        ? Mono.empty()
+                        : closeCurrentRound(guildId).then(openNewRound(guildId, settings)));
     }
 
     public Mono<MemberOfTheWeekRound> openInitialRound(String guildId) {
@@ -89,8 +88,8 @@ public class MemberOfTheWeekRoundService {
 
         return getGuildSettings(guildId)
                 .filter(this::hasVotingChannel)
-                .flatMap(settings ->
-                        isPaused(guildId).flatMap(paused -> paused ? Mono.empty() : openNewRound(guildId, settings)))
+                .flatMap(
+                        settings -> settings.isMemberOfTheWeekPaused() ? Mono.empty() : openNewRound(guildId, settings))
                 .doOnSuccess(this::logInitialRoundOpened);
     }
 
@@ -149,57 +148,29 @@ public class MemberOfTheWeekRoundService {
     }
 
     public Mono<List<MemberOfTheWeekVoteCount>> getVoteCounts(String guildId, String roundId) {
-        Aggregation aggregation = newAggregation(
-                match(Criteria.where("guildId").is(guildId).and("roundId").is(roundId)),
-                group("candidateId").count().as("votes"),
-                sort(Sort.Direction.DESC, "votes"));
-
-        return aggregateVoteCounts(aggregation).collectList();
+        return voteCounter.getVoteCounts(guildId, roundId);
     }
 
     public Mono<List<MemberOfTheWeekVoteCount>> getAllVoteCounts(String guildId) {
-        Aggregation aggregation = newAggregation(
-                match(Criteria.where("guildId").is(guildId)),
-                group("candidateId").count().as("votes"),
-                sort(Sort.Direction.DESC, "votes"));
-
-        return aggregateVoteCounts(aggregation).collectList();
+        return voteCounter.getAllVoteCounts(guildId);
     }
 
     public Mono<Long> getVoteCount(String guildId, String roundId, String candidateId) {
-        return mongoTemplate.count(
-                Query.query(Criteria.where("guildId")
-                        .is(guildId)
-                        .and("roundId")
-                        .is(roundId)
-                        .and("candidateId")
-                        .is(candidateId)),
-                "member_of_the_week_votes");
+        return voteCounter.getVoteCount(guildId, roundId, candidateId);
     }
 
     public Mono<Long> getAllVoteCount(String guildId, String candidateId) {
-        return mongoTemplate.count(
-                Query.query(
-                        Criteria.where("guildId").is(guildId).and("candidateId").is(candidateId)),
-                "member_of_the_week_votes");
-    }
-
-    private Flux<MemberOfTheWeekVoteCount> aggregateVoteCounts(Aggregation aggregation) {
-        return mongoTemplate
-                .aggregate(aggregation, "member_of_the_week_votes", Document.class)
-                .map(document -> {
-                    Number votes = document.get("votes", Number.class);
-                    return new MemberOfTheWeekVoteCount(document.getString("_id"), votes.longValue());
-                });
+        return voteCounter.getAllVoteCount(guildId, candidateId);
     }
 
     public Mono<MemberOfTheWeekRound> openRound(String guildId) {
-        return getGuildSettings(guildId).filter(this::hasVotingChannel).flatMap(settings -> isPaused(guildId)
-                .flatMap(paused -> paused
-                        ? Mono.empty()
+        return getGuildSettings(guildId)
+                .filter(this::hasVotingChannel)
+                .flatMap(settings -> settings.isMemberOfTheWeekPaused()
+                        ? Mono.<MemberOfTheWeekRound>empty()
                         : getCurrentRound(guildId)
                                 .flatMap(round -> Mono.<MemberOfTheWeekRound>empty())
-                                .switchIfEmpty(openNewRound(guildId, settings))));
+                                .switchIfEmpty(openNewRound(guildId, settings)));
     }
 
     public Mono<MemberOfTheWeekRound> closeCurrentRound(String guildId) {
@@ -214,15 +185,22 @@ public class MemberOfTheWeekRoundService {
 
     public Mono<Void> closeExpiredRounds() {
         Instant now = Instant.now(memberOfTheWeekClock);
-        return roundRepository
+        Flux<MemberOfTheWeekRound> closeExpired = roundRepository
                 .findByStatus(MemberOfTheWeekRoundStatus.OPEN)
                 .filter(round -> round.getEndsAt() != null && !round.getEndsAt().isAfter(now))
                 .concatMap(round -> closeRound(round).onErrorResume(error -> {
                     log.error(
                             "Failed to close expired Member of the Week round | guildId={}", round.getGuildId(), error);
                     return Mono.empty();
-                }))
-                .then();
+                }));
+        // Rounds claimed by a previous run whose announcement/role step failed are retried here.
+        Flux<Void> recoverIncomplete = roundRepository
+                .findClosedRoundsNeedingRecovery()
+                .concatMap(round -> resumeClosedRound(round).onErrorResume(error -> {
+                    log.error("Failed to recover closed Member of the Week round | roundId={}", round.getId(), error);
+                    return Mono.empty();
+                }));
+        return closeExpired.thenMany(recoverIncomplete).then();
     }
 
     public Mono<MemberOfTheWeekRound> closeExpiredRound(String guildId) {
@@ -241,30 +219,116 @@ public class MemberOfTheWeekRoundService {
     private Mono<MemberOfTheWeekRound> closeRound(MemberOfTheWeekRound round) {
         log.info("Closing Member of the Week round | roundId={}", round.getId());
 
-        return Mono.zip(findWinners(round.getGuildId(), round.getId()), countVotes(round.getGuildId(), round.getId()))
+        return Mono.zip(
+                        voteCounter.findWinners(round.getGuildId(), round.getId()),
+                        voteCounter.countVotes(round.getGuildId(), round.getId()),
+                        findPreviousWinnerId(round.getGuildId(), round.getId()).defaultIfEmpty(""),
+                        getGuildSettings(round.getGuildId()))
                 .flatMap(tuple -> {
                     List<MemberOfTheWeekVoteCount> winners = tuple.getT1();
                     MemberOfTheWeekVoteCount selectedWinner = winners.isEmpty()
                             ? null
                             : (winners.size() == 1 ? winners.getFirst() : pickRandomWinner(winners));
+                    GuildSettings settings = tuple.getT4();
+                    String previousWinnerId = tuple.getT3();
 
                     Query claim = Query.query(
                             Criteria.where("id").is(round.getId()).and("status").is(MemberOfTheWeekRoundStatus.OPEN));
+                    Update claimUpdate = new Update()
+                            .set("status", MemberOfTheWeekRoundStatus.CLOSED)
+                            .set("winnerId", selectedWinner != null ? selectedWinner.candidateId() : null)
+                            .set("closedAt", Instant.now(memberOfTheWeekClock))
+                            .set("resultsAnnounced", false)
+                            .set("winnerRoleApplied", false);
                     return mongoTemplate
                             .findAndModify(
                                     claim,
-                                    new Update().set("status", MemberOfTheWeekRoundStatus.CLOSED),
+                                    claimUpdate,
                                     FindAndModifyOptions.options().returnNew(true),
                                     MemberOfTheWeekRound.class)
-                            .flatMap(closed -> announceResults(round, winners, selectedWinner, tuple.getT2())
-                                    .then(updateMemberOfTheWeekRole(round, selectedWinner))
+                            .flatMap(closed -> announceResults(round, winners, selectedWinner, tuple.getT2(), settings)
+                                    .then(markResultsAnnounced(closed.getId()))
+                                    .then(roleUpdater.updateRole(
+                                            round.getGuildId(),
+                                            settings.getMemberOfTheWeekRoleId(),
+                                            previousWinnerId,
+                                            selectedWinner))
+                                    .then(markWinnerRoleApplied(closed.getId()))
                                     .thenReturn(closed)
                                     .doOnError(error -> log.error(
-                                            "Round closed but results announcement or role update failed; manual reconciliation required | roundId={}",
+                                            "Round closed but results announcement or role update failed; it will be retried by the expiry job | roundId={}",
                                             round.getId(),
                                             error)));
                 })
                 .doOnNext(closedRound -> log.info("Member of the Week round closed | roundId={}", closedRound.getId()));
+    }
+
+    /** Retries the announcement and/or role steps of a round that was claimed but never fully processed. */
+    private Mono<Void> resumeClosedRound(MemberOfTheWeekRound round) {
+        log.warn("Recovering incomplete Member of the Week round | roundId={}", round.getId());
+        return Mono.zip(
+                        voteCounter.findWinners(round.getGuildId(), round.getId()),
+                        voteCounter.countVotes(round.getGuildId(), round.getId()),
+                        findPreviousWinnerId(round.getGuildId(), round.getId()).defaultIfEmpty(""),
+                        getGuildSettings(round.getGuildId()))
+                .flatMap(tuple -> {
+                    List<MemberOfTheWeekVoteCount> winners = tuple.getT1();
+                    MemberOfTheWeekVoteCount selectedWinner = winners.stream()
+                            .filter(winner -> winner.candidateId().equals(round.getWinnerId()))
+                            .findFirst()
+                            .orElse(null);
+                    GuildSettings settings = tuple.getT4();
+
+                    Mono<Void> announceStep = round.isResultsAnnounced()
+                            ? Mono.empty()
+                            : announceResults(round, winners, selectedWinner, tuple.getT2(), settings)
+                                    .then(markResultsAnnounced(round.getId()));
+                    Mono<Void> roleStep = round.isWinnerRoleApplied()
+                            ? Mono.empty()
+                            : roleUpdater
+                                    .updateRole(
+                                            round.getGuildId(),
+                                            settings.getMemberOfTheWeekRoleId(),
+                                            tuple.getT3(),
+                                            selectedWinner)
+                                    .then(markWinnerRoleApplied(round.getId()));
+                    return announceStep.then(roleStep);
+                });
+    }
+
+    private Mono<Void> markResultsAnnounced(String roundId) {
+        return mongoTemplate
+                .updateFirst(
+                        Query.query(Criteria.where("id").is(roundId)),
+                        new Update().set("resultsAnnounced", true),
+                        MemberOfTheWeekRound.class)
+                .then();
+    }
+
+    private Mono<Void> markWinnerRoleApplied(String roundId) {
+        return mongoTemplate
+                .updateFirst(
+                        Query.query(Criteria.where("id").is(roundId)),
+                        new Update().set("winnerRoleApplied", true),
+                        MemberOfTheWeekRound.class)
+                .then();
+    }
+
+    private Mono<String> findPreviousWinnerId(String guildId, String excludeRoundId) {
+        Flux<MemberOfTheWeekRound> closed = roundRepository.findByGuildIdAndStatusAndClosedAtNotNullOrderByClosedAtDesc(
+                guildId, MemberOfTheWeekRoundStatus.CLOSED);
+        if (closed == null) {
+            return Mono.empty();
+        }
+        return closed.filter(previous -> !previous.getId().equals(excludeRoundId))
+                .filter(previous -> previous.getWinnerId() != null
+                        && !previous.getWinnerId().isBlank())
+                .next()
+                .map(MemberOfTheWeekRound::getWinnerId)
+                .onErrorResume(error -> {
+                    log.warn("Could not load previous Member of the Week winner | guildId={}", guildId, error);
+                    return Mono.empty();
+                });
     }
 
     public Mono<Boolean> isPaused(String guildId) {
@@ -287,13 +351,18 @@ public class MemberOfTheWeekRoundService {
     }
 
     private Mono<Void> setPaused(String guildId, boolean paused) {
-        return guildSettingsRepository
-                .findById(guildId)
-                .defaultIfEmpty(GuildSettings.builder().id(guildId).build())
-                .flatMap(settings -> {
-                    settings.setMemberOfTheWeekPaused(paused);
-                    return guildSettingsRepository.save(settings);
-                })
+        Update update = new Update()
+                .set("memberOfTheWeekPaused", paused)
+                .setOnInsert("_id", guildId)
+                .setOnInsert("locale", SupportedLocale.ENGLISH.getLocale().toLanguageTag())
+                .setOnInsert("createdAt", System.currentTimeMillis())
+                .setOnInsert("confessionsEnabled", true);
+        return mongoTemplate
+                .findAndModify(
+                        Query.query(Criteria.where("_id").is(guildId)),
+                        update,
+                        FindAndModifyOptions.options().returnNew(true).upsert(true),
+                        GuildSettings.class)
                 .then();
     }
 
@@ -313,58 +382,52 @@ public class MemberOfTheWeekRoundService {
                 .status(MemberOfTheWeekRoundStatus.OPEN)
                 .build();
 
-        return roundRepository.save(round).flatMap(savedRound -> sendVotingMessage(
-                        savedRound, settings.getMemberOfTheWeekVotingNotificationRoleId())
-                .flatMap(message -> {
-                    savedRound.setMessageId(message.getId().asString());
-
-                    return roundRepository.save(savedRound);
+        // Guard against duplicate open rounds (e.g. rotation racing a manual open). The database also
+        // enforces this with a partial unique index on {guildId, status} for status=OPEN.
+        return getCurrentRoundForGuild(guildId)
+                .flatMap(existing -> {
+                    log.warn(
+                            "Not opening a new Member of the Week round; one is already open | guildId={} | roundId={}",
+                            guildId,
+                            existing.getId());
+                    return Mono.just(existing);
                 })
-                .onErrorResume(error -> rollbackFailedRound(savedRound, error)));
+                .switchIfEmpty(Mono.defer(
+                        () -> roundRepository.save(round).flatMap(savedRound -> sendVotingMessage(savedRound, settings)
+                                .flatMap(message -> {
+                                    savedRound.setMessageId(message.getId().asString());
+
+                                    return roundRepository.save(savedRound);
+                                })
+                                .onErrorResume(error -> rollbackFailedRound(savedRound, error)))));
     }
 
-    private Mono<Message> sendVotingMessage(MemberOfTheWeekRound round, String notificationRoleId) {
-        return getGuildLocale(round.getGuildId()).flatMap(locale -> getVotingChannel(round.getChannelId())
-                .flatMap(channel ->
-                        channel.createMessage(messageFactory.createVotingMessage(round, locale, notificationRoleId)))
-                .doOnSuccess(this::logVotingMessageSent));
+    private Mono<Message> sendVotingMessage(MemberOfTheWeekRound round, GuildSettings settings) {
+        Locale locale = localeOf(settings);
+        return getVotingChannel(round.getChannelId())
+                .flatMap(channel -> channel.createMessage(messageFactory.createVotingMessage(
+                        round, locale, settings.getMemberOfTheWeekVotingNotificationRoleId())))
+                .doOnSuccess(this::logVotingMessageSent);
     }
 
     private Mono<Void> announceResults(
             MemberOfTheWeekRound round,
             List<MemberOfTheWeekVoteCount> winners,
             MemberOfTheWeekVoteCount selectedWinner,
-            long totalVotes) {
-        return getGuildLocale(round.getGuildId()).flatMap(locale -> getVotingChannel(round.getChannelId())
+            long totalVotes,
+            GuildSettings settings) {
+        Locale locale = localeOf(settings);
+        return getVotingChannel(round.getChannelId())
                 .flatMap(channel -> channel.createMessage(
                         messageFactory.createResultsMessage(winners, selectedWinner, totalVotes, locale)))
                 .doOnSuccess(this::logResultsAnnounced)
-                .then());
+                .then();
     }
 
-    private Mono<Void> updateMemberOfTheWeekRole(MemberOfTheWeekRound round, MemberOfTheWeekVoteCount selectedWinner) {
-        return getGuildSettings(round.getGuildId())
-                .map(GuildSettings::getMemberOfTheWeekRoleId)
-                .filter(roleId -> roleId != null && !roleId.isBlank())
-                .flatMap(configuredRoleId -> {
-                    Snowflake roleId = Snowflake.of(configuredRoleId);
-                    return gatewayDiscordClient
-                            .getGuildById(Snowflake.of(round.getGuildId()))
-                            .flatMap(guild -> guild.getMembers()
-                                    .filter(member -> member.getRoleIds().contains(roleId))
-                                    .flatMap(member -> member.removeRole(roleId))
-                                    .then(
-                                            selectedWinner == null
-                                                    ? Mono.empty()
-                                                    : guild.getMemberById(Snowflake.of(selectedWinner.candidateId()))
-                                                            .flatMap(member -> member.addRole(roleId)))
-                                    .then())
-                            .doOnSuccess(ignored -> log.info(
-                                    "Updated Member of the Week role | guildId={} | winner={}",
-                                    round.getGuildId(),
-                                    selectedWinner == null ? "none" : selectedWinner.candidateId()));
-                })
-                .then();
+    private Locale localeOf(GuildSettings settings) {
+        return settings != null
+                ? SupportedLocale.forLanguageTag(settings.getLocale()).getLocale()
+                : SupportedLocale.ENGLISH.getLocale();
     }
 
     private void logRoundRotated(MemberOfTheWeekRound round) {
@@ -429,45 +492,8 @@ public class MemberOfTheWeekRoundService {
                 .defaultIfEmpty(SupportedLocale.ENGLISH.getLocale());
     }
 
-    private Mono<Long> countVotes(String guildId, String roundId) {
-        return mongoTemplate.count(
-                Query.query(Criteria.where("guildId").is(guildId).and("roundId").is(roundId)),
-                "member_of_the_week_votes");
-    }
-
     private MemberOfTheWeekVoteCount pickRandomWinner(List<MemberOfTheWeekVoteCount> winners) {
         return winners.get(ThreadLocalRandom.current().nextInt(winners.size()));
-    }
-
-    private Mono<List<MemberOfTheWeekVoteCount>> findWinners(String guildId, String roundId) {
-        Aggregation aggregation = newAggregation(
-                match(Criteria.where("guildId").is(guildId).and("roundId").is(roundId)),
-                group("candidateId").count().as("votes"),
-                sort(Sort.Direction.DESC, "votes"));
-
-        return mongoTemplate
-                .aggregate(aggregation, "member_of_the_week_votes", Document.class)
-                .map(document -> {
-                    String candidateId = document.getString("_id");
-
-                    Number votes = document.get("votes", Number.class);
-
-                    return new MemberOfTheWeekVoteCount(candidateId, votes.longValue());
-                })
-                .collectList()
-                .map(this::onlyHighestVoteCounts);
-    }
-
-    private List<MemberOfTheWeekVoteCount> onlyHighestVoteCounts(List<MemberOfTheWeekVoteCount> results) {
-        if (results.isEmpty()) {
-            return List.of();
-        }
-
-        long highestVoteCount = results.getFirst().votes();
-
-        return results.stream()
-                .filter(result -> result.votes() == highestVoteCount)
-                .toList();
     }
 
     private Mono<MessageChannel> getVotingChannel(String configuredChannelId) {

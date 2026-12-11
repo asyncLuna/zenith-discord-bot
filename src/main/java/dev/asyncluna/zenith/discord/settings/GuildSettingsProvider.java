@@ -14,12 +14,15 @@ public class GuildSettingsProvider {
     private final GuildSettingsRepository repository;
 
     public Mono<GuildSettings> get(String guildId) {
+        if (guildId == null || guildId.isBlank()) {
+            return Mono.just(GuildSettings.builder().id(guildId).build());
+        }
         return repository
                 .findById(guildId)
                 .onErrorResume(exception -> {
                     log.error("Failed to load guild settings | guildId={}", guildId, exception);
-                    return Mono.just(new GuildSettings());
+                    return Mono.just(GuildSettings.builder().id(guildId).build());
                 })
-                .defaultIfEmpty(new GuildSettings());
+                .defaultIfEmpty(GuildSettings.builder().id(guildId).build());
     }
 }

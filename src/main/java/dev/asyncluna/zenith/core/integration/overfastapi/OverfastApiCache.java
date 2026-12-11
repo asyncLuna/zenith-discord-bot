@@ -10,11 +10,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class OverfastApiCache {
     public static final String ALL_KEY = "all";
+    private static final long MAX_ENTRIES_PER_ENDPOINT = 500;
+
     private final Map<OverfastApiEndpoint, Cache<String, Object>> caches = new ConcurrentHashMap<>();
 
     public <T> void put(OverfastApiEndpoint endpoint, String key, T value, long ttlSeconds) {
         caches.computeIfAbsent(endpoint, __ -> Caffeine.newBuilder()
                         .expireAfterWrite(ttlSeconds, TimeUnit.SECONDS)
+                        .maximumSize(MAX_ENTRIES_PER_ENDPOINT)
                         .build())
                 .put(key, value);
     }

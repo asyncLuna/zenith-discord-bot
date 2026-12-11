@@ -18,6 +18,7 @@ import discord4j.core.object.entity.channel.TextChannel;
 import discord4j.core.spec.EmbedCreateSpec;
 import discord4j.core.spec.InteractionApplicationCommandCallbackSpec;
 import discord4j.core.spec.MessageCreateSpec;
+import discord4j.rest.util.AllowedMentions;
 import discord4j.rest.util.Color;
 import java.util.Collections;
 import java.util.Locale;
@@ -94,82 +95,78 @@ public class ConfessionModalListener implements EventListener<ModalSubmitInterac
 
         User author = event.getInteraction().getUser();
 
+        Mono<TextChannel> confessionsChannel = channelByConfiguredId(event, settings.getConfessionsChannelId())
+                .switchIfEmpty(Mono.error(
+                        new IllegalStateException("Confessions channel was not found or is not a text channel.")));
+
         return event.deferReply()
                 .withEphemeral(true)
-                .then(event.getInteraction().getGuild().flatMap(guild -> guild.getChannels()
-                        .filter(channel -> channel instanceof TextChannel)
-                        .cast(TextChannel.class)
-                        .collectList()
-                        .flatMap(channels -> {
-                            TextChannel confessionsChannel = channels.stream()
-                                    .filter(channel ->
-                                            matchesConfiguredChannel(channel, settings.getConfessionsChannelId()))
-                                    .findFirst()
-                                    .orElse(null);
+                .then(confessionsChannel.flatMap(channel -> {
+                    EmbedCreateSpec.Builder publicEmbedBuilder = EmbedCreateSpec.builder()
+                            .title(i18nManager.localize("confessions.embed.title", locale))
+                            .description(confessionMessage)
+                            .color(CONFESSION_BLUE);
 
-                            TextChannel logChannel = channels.stream()
-                                    .filter(channel ->
-                                            matchesConfiguredChannel(channel, settings.getConfessionsLogChannelId()))
-                                    .findFirst()
-                                    .orElse(null);
+                    if (attachment != null) publicEmbedBuilder.image(attachment.getUrl());
 
-                            if (confessionsChannel == null) {
-                                return Mono.error(new IllegalStateException("Confessions channel was not found."));
-                            }
+                    Button confessionButton = Button.primary(
+                            ConfessionButtonListener.SUBMIT_BUTTON_ID,
+                            Emoji.unicode("\uD83E\uDD2B"),
+                            i18nManager.localize("confessions.button.submit", locale));
+                    MessageCreateSpec publicMessageSpec = MessageCreateSpec.builder()
+                            .addEmbed(publicEmbedBuilder.build())
+                            .addComponent(ActionRow.of(confessionButton))
+                            .allowedMentions(AllowedMentions.builder().build())
+                            .build();
 
-                            EmbedCreateSpec.Builder publicEmbedBuilder = EmbedCreateSpec.builder()
-                                    .title(i18nManager.localize("confessions.embed.title", locale))
-                                    .description(confessionMessage)
-                                    .color(CONFESSION_BLUE);
+                    Mono<Void> sendPublic = channel.createMessage(publicMessageSpec)
+                            .flatMap(publicMessage -> publicMessage
+                                    .edit()
+                                    .withComponents(ActionRow.of(
+                                            confessionButton,
+                                            Button.secondary(
+                                                    ConfessionButtonListener.REPLY_BUTTON_PREFIX
+                                                            + publicMessage
+                                                                    .getId()
+                                                                    .asString(),
+                                                    i18nManager.localize("confessions.button.reply", locale))))
+                                    .then());
 
-                            if (attachment != null) publicEmbedBuilder.image(attachment.getUrl());
+                    // The author log is best-effort: its failure must not fail (or duplicate) the public
+                    // post, which is the user-visible result of this interaction.
+                    Mono<Void> sendToLog = Mono.empty();
+                    if (settings.getConfessionsLogChannelId() != null
+                            && !settings.getConfessionsLogChannelId().isBlank()) {
+                        EmbedCreateSpec.Builder logEmbedBuilder = EmbedCreateSpec.builder()
+                                .title(i18nManager.localize("confessions.log.title", locale))
+                                .description(confessionMessage)
+                                .addField(
+                                        i18nManager.localize("confessions.log.author", locale),
+                                        author.getMention()
+                                                + " ("
+                                                + author.getId().asString()
+                                                + ")",
+                                        false)
+                                .color(CONFESSION_BLUE);
 
-                            Button confessionButton = Button.primary(
-                                    ConfessionButtonListener.SUBMIT_BUTTON_ID,
-                                    Emoji.unicode("\uD83E\uDD2B"),
-                                    i18nManager.localize("confessions.button.submit", locale));
-                            MessageCreateSpec publicMessageSpec = MessageCreateSpec.builder()
-                                    .addEmbed(publicEmbedBuilder.build())
-                                    .addComponent(ActionRow.of(confessionButton))
-                                    .build();
+                        if (attachment != null) logEmbedBuilder.image(attachment.getUrl());
 
-                            Mono<Void> sendPublic = confessionsChannel
-                                    .createMessage(publicMessageSpec)
-                                    .flatMap(publicMessage -> publicMessage
-                                            .edit()
-                                            .withComponents(ActionRow.of(
-                                                    confessionButton,
-                                                    Button.secondary(
-                                                            ConfessionButtonListener.REPLY_BUTTON_PREFIX
-                                                                    + publicMessage
-                                                                            .getId()
-                                                                            .asString(),
-                                                            i18nManager.localize("confessions.button.reply", locale))))
-                                            .then());
+                        sendToLog = channelByConfiguredId(event, settings.getConfessionsLogChannelId())
+                                .flatMap(logChannel -> logChannel
+                                        .createMessage(MessageCreateSpec.builder()
+                                                .addEmbed(logEmbedBuilder.build())
+                                                .allowedMentions(AllowedMentions.builder()
+                                                        .build())
+                                                .build())
+                                        .then())
+                                .onErrorResume(exception -> {
+                                    log.error("Failed to write confession author log", exception);
+                                    return Mono.empty();
+                                });
+                    }
 
-                            Mono<Void> sendToLog = Mono.empty();
-                            if (logChannel != null) {
-                                EmbedCreateSpec.Builder logEmbedBuilder = EmbedCreateSpec.builder()
-                                        .title(i18nManager.localize("confessions.log.title", locale))
-                                        .description(confessionMessage)
-                                        .addField(
-                                                i18nManager.localize("confessions.log.author", locale),
-                                                author.getMention()
-                                                        + " ("
-                                                        + author.getId().asString()
-                                                        + ")",
-                                                false)
-                                        .color(CONFESSION_BLUE);
-
-                                if (attachment != null) logEmbedBuilder.image(attachment.getUrl());
-
-                                sendToLog = logChannel
-                                        .createMessage(logEmbedBuilder.build())
-                                        .then();
-                            }
-
-                            return Mono.when(sendPublic, sendToLog);
-                        })))
+                    return sendToLog.then(sendPublic);
+                }))
                 .then(event.editReply(i18nManager.localize("confessions.sent", locale)))
                 .onErrorResume(exception -> {
                     confessionCooldown.clear(guildId, userId);
@@ -223,8 +220,12 @@ public class ConfessionModalListener implements EventListener<ModalSubmitInterac
                                     .color(CONFESSION_BLUE)
                                     .build();
 
-                            Mono<Void> sendPublic =
-                                    channel.createMessage(replyEmbed).then();
+                            Mono<Void> sendPublic = channel.createMessage(MessageCreateSpec.builder()
+                                            .addEmbed(replyEmbed)
+                                            .allowedMentions(
+                                                    AllowedMentions.builder().build())
+                                            .build())
+                                    .then();
                             return findLogChannel(event, settings)
                                     .flatMap(logChannel -> logChannel
                                             .createMessage(EmbedCreateSpec.builder()
@@ -255,23 +256,20 @@ public class ConfessionModalListener implements EventListener<ModalSubmitInterac
     }
 
     private Mono<TextChannel> findLogChannel(ModalSubmitInteractionEvent event, GuildSettings settings) {
-        String configuredChannelId = settings.getConfessionsLogChannelId();
+        return channelByConfiguredId(event, settings.getConfessionsLogChannelId());
+    }
+
+    private Mono<TextChannel> channelByConfiguredId(ModalSubmitInteractionEvent event, String configuredChannelId) {
         if (configuredChannelId == null || configuredChannelId.isBlank()) {
             return Mono.empty();
         }
-
-        return event.getInteraction()
-                .getGuild()
-                .flatMapMany(guild -> guild.getChannels())
-                .filter(channel -> channel instanceof TextChannel)
-                .cast(TextChannel.class)
-                .filter(channel -> channel.getId().asString().equals(configuredChannelId))
-                .next();
-    }
-
-    private boolean matchesConfiguredChannel(TextChannel channel, String configuredChannelId) {
-        return configuredChannelId != null
-                && !configuredChannelId.isBlank()
-                && channel.getId().asString().equals(configuredChannelId);
+        try {
+            return event.getClient()
+                    .getChannelById(Snowflake.of(configuredChannelId))
+                    .ofType(TextChannel.class);
+        } catch (IllegalArgumentException exception) {
+            log.warn("Invalid configured channel id: {}", configuredChannelId);
+            return Mono.empty();
+        }
     }
 }

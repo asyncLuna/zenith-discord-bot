@@ -1,8 +1,8 @@
 package dev.asyncluna.zenith.core.integration.animalapi;
 
+import dev.asyncluna.zenith.core.util.TextUtils;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.text.WordUtils;
 
 @RequiredArgsConstructor
 @Getter
@@ -44,6 +44,6 @@ public enum AnimalApiType {
     }
 
     public String getFriendlyName() {
-        return WordUtils.capitalizeFully(name().replace("_", " "));
+        return TextUtils.capitalizeFully(name().replace("_", " "));
     }
 }

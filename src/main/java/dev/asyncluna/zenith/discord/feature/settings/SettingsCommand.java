@@ -1,5 +1,6 @@
 package dev.asyncluna.zenith.discord.feature.settings;
 
+import dev.asyncluna.zenith.core.i18n.SupportedLocale;
 import dev.asyncluna.zenith.core.model.GuildSettings;
 import dev.asyncluna.zenith.core.repository.GuildSettingsRepository;
 import dev.asyncluna.zenith.discord.command.BotCommand;
@@ -12,8 +13,13 @@ import discord4j.common.util.Snowflake;
 import discord4j.core.object.command.ApplicationCommandOption;
 import discord4j.core.spec.EmbedCreateSpec;
 import discord4j.rest.util.Color;
-import java.util.function.Consumer;
+import discord4j.rest.util.Permission;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -22,7 +28,8 @@ import reactor.core.publisher.Mono;
 @Command(
         name = "settings",
         description = "Configure Zenith for this server.",
-        defaultMemberPermissions = "8",
+        descriptionPl = "Skonfiguruj Zenith dla tego serwera.",
+        defaultMemberPermissions = Permission.ADMINISTRATOR,
         ephemeral = true)
 @CommandOption(
         name = "view",
@@ -87,6 +94,7 @@ public class SettingsCommand implements BotCommand {
     private static final Color SETTINGS_COLOR = Color.of(0x5865F2);
 
     private final GuildSettingsRepository guildSettingsRepository;
+    private final ReactiveMongoTemplate mongoTemplate;
 
     @Override
     public Mono<?> handle(CommandContext ctx) {
@@ -159,11 +167,12 @@ public class SettingsCommand implements BotCommand {
         String channelId = getChannelId(ctx, "channel");
         String logChannelId = getChannelId(ctx, "log_channel");
 
-        return update(guildId, settings -> {
-                    if (hasEnabled) settings.setConfessionsEnabled(enabled);
-                    if (channelId != null) settings.setConfessionsChannelId(channelId);
-                    if (logChannelId != null) settings.setConfessionsLogChannelId(logChannelId);
-                })
+        Update update = new Update();
+        if (hasEnabled) update.set("confessionsEnabled", enabled);
+        if (channelId != null) update.set("confessionsChannelId", channelId);
+        if (logChannelId != null) update.set("confessionsLogChannelId", logChannelId);
+
+        return update(guildId, update)
                 .then(ctx.editReply(
                         channelId != null || logChannelId != null
                                 ? ctx.localize("settings.channels.updated")
@@ -179,15 +188,16 @@ public class SettingsCommand implements BotCommand {
         String roleId = getRoleId(ctx, "role");
         String votingNotificationRoleId = getRoleId(ctx, "voting_notification_role");
 
-        return update(guildId, settings -> {
-                    if (hasPaused) settings.setMemberOfTheWeekPaused(paused);
-                    if (channelId != null) settings.setMemberOfTheWeekChannelId(channelId);
-                    if (logChannelId != null) settings.setMemberOfTheWeekLogChannelId(logChannelId);
-                    if (roleId != null) settings.setMemberOfTheWeekRoleId(roleId);
-                    if (votingNotificationRoleId != null) {
-                        settings.setMemberOfTheWeekVotingNotificationRoleId(votingNotificationRoleId);
-                    }
-                })
+        Update update = new Update();
+        if (hasPaused) update.set("memberOfTheWeekPaused", paused);
+        if (channelId != null) update.set("memberOfTheWeekChannelId", channelId);
+        if (logChannelId != null) update.set("memberOfTheWeekLogChannelId", logChannelId);
+        if (roleId != null) update.set("memberOfTheWeekRoleId", roleId);
+        if (votingNotificationRoleId != null) {
+            update.set("memberOfTheWeekVotingNotificationRoleId", votingNotificationRoleId);
+        }
+
+        return update(guildId, update)
                 .then(ctx.editReply(
                         channelId != null || logChannelId != null || roleId != null || votingNotificationRoleId != null
                                 ? ctx.localize("settings.member_of_the_week.updated")
@@ -199,18 +209,26 @@ public class SettingsCommand implements BotCommand {
 
     private Mono<?> updateModeration(CommandContext ctx, String guildId) {
         String channelId = getChannelId(ctx, "log_channel");
-        return update(guildId, settings -> settings.setModerationLogChannelId(channelId))
+        return update(guildId, new Update().set("moderationLogChannelId", channelId))
                 .then(ctx.editReply(ctx.localize("settings.channels.updated")));
     }
 
-    private Mono<Void> update(String guildId, Consumer<GuildSettings> change) {
-        return getSettings(guildId)
-                .map(settings -> {
-                    settings.setId(guildId);
-                    change.accept(settings);
-                    return settings;
-                })
-                .flatMap(guildSettingsRepository::save)
+    // Atomic partial update: only the supplied fields are $set, so concurrent /settings calls
+    // (or MOTW pause toggles) cannot clobber each other's changes. Defaults are $setOnInsert-only.
+    private Mono<Void> update(String guildId, Update update) {
+        Update effective = update;
+        effective.setOnInsert("_id", guildId);
+        effective.setOnInsert("locale", SupportedLocale.ENGLISH.getLocale().toLanguageTag());
+        effective.setOnInsert("createdAt", System.currentTimeMillis());
+        effective.setOnInsert("confessionsEnabled", true);
+        effective.setOnInsert("memberOfTheWeekPaused", false);
+
+        return mongoTemplate
+                .findAndModify(
+                        Query.query(Criteria.where("_id").is(guildId)),
+                        effective,
+                        FindAndModifyOptions.options().returnNew(true).upsert(true),
+                        GuildSettings.class)
                 .then();
     }
 

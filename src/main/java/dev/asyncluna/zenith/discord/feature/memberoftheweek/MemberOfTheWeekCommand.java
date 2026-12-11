@@ -18,6 +18,7 @@ import discord4j.core.object.command.ApplicationCommandOption;
 import discord4j.core.object.entity.User;
 import discord4j.core.spec.EmbedCreateSpec;
 import discord4j.discordjson.json.ApplicationCommandOptionChoiceData;
+import discord4j.rest.util.Permission;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -31,7 +32,8 @@ import reactor.core.publisher.Mono;
 @Command(
         name = "member_of_the_week",
         description = "Manage Member of the Week voting rounds.",
-        defaultMemberPermissions = "8") // ADMINISTRATOR
+        descriptionPl = "Zarządzaj rundami głosowania na użytkownika tygodnia.",
+        defaultMemberPermissions = Permission.ADMINISTRATOR)
 @CommandOption(
         name = "open",
         description = "Open a new voting round.",

@@ -1,19 +1,23 @@
 plugins {
   java
-  id("org.springframework.boot") version "4.0.6"
-  id("io.spring.dependency-management") version "1.1.7"
-  id("com.diffplug.spotless") version "7.0.2"
+  alias(libs.plugins.spring.boot)
+  alias(libs.plugins.spring.dependency.management)
+  alias(libs.plugins.spotless)
+  jacoco
 }
 
 group = "dev.asyncluna"
 
-val baseVersion = "0.4.0"
+val baseVersion = "1.0"
 
 version = providers.gradleProperty("buildVersion").orElse(baseVersion).get()
 
 description = "zenith-discord-bot"
 
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+
+// Sources contain literal Polish diacritics; never depend on the platform default encoding.
+tasks.withType<JavaCompile> { options.encoding = "UTF-8" }
 
 repositories {
   maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
@@ -22,36 +26,53 @@ repositories {
 
 dependencyLocking { lockAllConfigurations() }
 
-extra["sentryVersion"] = "8.64.0"
-
-extra["discord4jVersion"] = "3.3.3"
-
-extra["commonsLang3Version"] = "3.22.0"
-
-extra["commonsTextVersion"] = "1.15.0"
-
 dependencies {
+  implementation("org.springframework.boot:spring-boot-starter-actuator")
   implementation("org.springframework.boot:spring-boot-starter-data-mongodb-reactive")
   implementation("org.springframework.boot:spring-boot-starter-quartz")
   implementation("io.sentry:sentry-spring-boot-4-starter")
-  implementation("com.discord4j:discord4j-core:${property("discord4jVersion")}")
+  implementation(libs.discord4j.core)
   implementation("org.springframework.boot:spring-boot-starter-webflux")
-  implementation("org.apache.commons:commons-lang3:${property("commonsLang3Version")}")
-  implementation("org.apache.commons:commons-text:${property("commonsTextVersion")}")
   compileOnly("org.projectlombok:lombok")
   developmentOnly("org.springframework.boot:spring-boot-devtools")
   annotationProcessor("org.projectlombok:lombok")
   annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
   testImplementation("org.springframework.boot:spring-boot-starter-data-mongodb-reactive-test")
   testImplementation("org.springframework.boot:spring-boot-starter-quartz-test")
+  testImplementation(libs.testcontainers.junit.jupiter)
+  testImplementation(libs.testcontainers.mongodb)
   testCompileOnly("org.projectlombok:lombok")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
   testAnnotationProcessor("org.projectlombok:lombok")
 }
 
-dependencyManagement { imports { mavenBom("io.sentry:sentry-bom:${property("sentryVersion")}") } }
+dependencyManagement { imports { mavenBom("io.sentry:sentry-bom:${libs.versions.sentry.get()}") } }
 
-tasks.withType<Test> { useJUnitPlatform() }
+tasks.withType<Test> {
+  useJUnitPlatform()
+  finalizedBy(tasks.named("jacocoTestReport"))
+}
+
+tasks.jacocoTestReport {
+  dependsOn(tasks.test)
+  reports {
+    xml.required = true
+    html.required = true
+  }
+}
+
+tasks.jacocoTestCoverageVerification {
+  dependsOn(tasks.test)
+  violationRules {
+    rule {
+      limit {
+        counter = "LINE"
+        value = "COVEREDRATIO"
+        minimum = "0.10".toBigDecimal()
+      }
+    }
+  }
+}
 
 tasks.withType<AbstractArchiveTask>().configureEach {
   isPreserveFileTimestamps = false

@@ -12,6 +12,7 @@ import discord4j.core.object.entity.User;
 import discord4j.core.object.entity.channel.Channel;
 import discord4j.core.object.entity.channel.MessageChannel;
 import java.util.Optional;
+import java.util.function.Function;
 import reactor.core.publisher.Mono;
 
 public class CommandContext extends DeferrableInteractionContext<ChatInputInteractionEvent> {
@@ -31,6 +32,29 @@ public class CommandContext extends DeferrableInteractionContext<ChatInputIntera
 
     public Optional<String> getOptionAsString(String name) {
         return getOption(name).map(ApplicationCommandInteractionOptionValue::asString);
+    }
+
+    public String requireOptionAsString(String name) {
+        return getOptionAsString(name).orElseThrow(() -> new CommandException(localize("error.missing_option", name)));
+    }
+
+    public <E extends Enum<E>> E requireOptionAsEnum(String name, Function<String, E> parser) {
+        String raw = requireOptionAsString(name);
+        try {
+            return parser.apply(raw);
+        } catch (IllegalArgumentException exception) {
+            throw new CommandException(localize("error.invalid_option", name));
+        }
+    }
+
+    public <E extends Enum<E>> E getOptionAsEnum(String name, Function<String, E> parser) {
+        String raw = getOptionAsString(name).orElse(null);
+        if (raw == null) return null;
+        try {
+            return parser.apply(raw);
+        } catch (IllegalArgumentException exception) {
+            throw new CommandException(localize("error.invalid_option", name));
+        }
     }
 
     public Optional<Boolean> getOptionAsBoolean(String name) {

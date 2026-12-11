@@ -1,5 +1,6 @@
 package dev.asyncluna.zenith.discord.command;
 
+import discord4j.rest.util.Permission;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -14,9 +15,12 @@ public @interface Command {
 
     String description();
 
+    /** Polish description shown to users with a Polish Discord client; empty means English-only. */
+    String descriptionPl() default "";
+
     boolean ephemeral() default false;
 
-    String defaultMemberPermissions() default "";
+    Permission[] defaultMemberPermissions() default {};
 
     boolean dmPermission() default false;
 }
