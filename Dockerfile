@@ -1,10 +1,10 @@
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:24-jdk AS build
 WORKDIR /app
 COPY . .
 RUN ./gradlew --no-daemon bootJar -x test \
     && cp "$(find build/libs -name '*.jar' ! -name '*-plain.jar' | head -n 1)" app.jar
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
