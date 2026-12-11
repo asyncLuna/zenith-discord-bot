@@ -177,7 +177,9 @@ MongoDB data is stored in the named `mongo-data` volume. Removing that volume pe
 
 The first build needs internet access (it downloads the Temurin 21 JDK/JRE images, the Gradle distribution, and dependencies) and takes a few minutes; later builds reuse the layer cache. The application container runs as the non-root `zenith` user, waits for MongoDB to pass its healthcheck before starting, and is itself healthchecked via the Actuator endpoint.
 
-The full source tree is required for the build — deploy from a Git checkout of this repository (including `.env`, which is not committed), not just the `Dockerfile`/`docker-compose.yml`. Keep the checkout directory name stable when replacing an existing deployment: Compose derives the project and volume names from it (for example `hiraeth_mongo-data`), so cloning into a differently named directory would silently start with an empty database. Stop the old stack with `docker compose down` (without `-v`) first.
+The default multi-stage build requires the full source tree — deploy it from a Git checkout of this repository (including `.env`, which is not committed), not just the `Dockerfile`/`docker-compose.yml`. Keep the checkout directory name stable when replacing an existing deployment: Compose derives the project and volume names from it (for example `hiraeth_mongo-data`), so cloning into a differently named directory would silently start with an empty database. Stop the old stack with `docker compose down` (without `-v`) first.
+
+Alternatively, `docker-compose.release.yml` (with `Dockerfile.release`) deploys the latest published GitHub Release JAR — checksum-verified and downloaded at image build time — instead of compiling from source; see the comments in those files.
 
 ## Build and testing
 
