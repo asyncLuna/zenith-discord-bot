@@ -29,7 +29,7 @@ import reactor.core.publisher.Mono;
         descriptionPl = "Zobacz najczęściej granych bohaterów gracza.")
 @CommandOption(
         name = "player_id",
-        description = "The BattleTag (e.g LUNAÃ‡Æ’#2788).",
+        description = "The BattleTag (e.g LUNAǃ#2788).",
         type = ApplicationCommandOption.Type.STRING,
         required = true)
 @CommandOption(

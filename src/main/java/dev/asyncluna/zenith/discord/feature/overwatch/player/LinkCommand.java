@@ -20,7 +20,7 @@ import reactor.core.publisher.Mono;
         ephemeral = true)
 @CommandOption(
         name = "battle_tag",
-        description = "Case-sensitive BattleTag (e.g. LUNAÃ‡Æ’#2788)",
+        description = "Case-sensitive BattleTag (e.g. LUNAǃ#2788)",
         type = ApplicationCommandOption.Type.STRING,
         required = true)
 @RequiredArgsConstructor

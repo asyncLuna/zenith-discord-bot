@@ -24,7 +24,7 @@ import reactor.core.publisher.Mono;
         descriptionPl = "Pobierz podsumowanie i rangi rywalizacyjne gracza Overwatch.")
 @CommandOption(
         name = "player_id",
-        description = "The BattleTag (e.g LUNAÃ‡Æ’#2788).",
+        description = "The BattleTag (e.g LUNAǃ#2788).",
         type = ApplicationCommandOption.Type.STRING,
         required = true)
 public class PlayerSummaryCommand implements BotCommand {
