@@ -11,6 +11,7 @@ import dev.asyncluna.zenith.discord.command.SubCommand;
 import dev.asyncluna.zenith.discord.settings.GuildSettingsProvider;
 import discord4j.common.util.Snowflake;
 import discord4j.core.object.command.ApplicationCommandOption;
+import discord4j.core.object.entity.Role;
 import discord4j.core.spec.EmbedCreateSpec;
 import discord4j.rest.util.Color;
 import discord4j.rest.util.Permission;
@@ -71,7 +72,7 @@ public class UwuLockCommand implements BotCommand {
                 .orElse("");
         return guildSettingsProvider
                 .get(guildId)
-                .flatMap(settings -> hasAdminOrMemberOfTheWeekRole(ctx, settings.getMemberOfTheWeekRoleId())
+                .flatMap(settings -> isAuthorized(ctx, settings.getMemberOfTheWeekRoleId())
                         .flatMap(authorized -> {
                             if (!authorized) {
                                 return Mono.error(new CommandException(ctx.localize("uwulock.error.unauthorized")));
@@ -92,22 +93,22 @@ public class UwuLockCommand implements BotCommand {
                         }));
     }
 
-    private Mono<Boolean> hasAdminOrMemberOfTheWeekRole(CommandContext ctx, String configuredRoleId) {
-        boolean hasMemberOfTheWeekRole = configuredRoleId != null
-                && !configuredRoleId.isBlank()
-                && ctx.getEvent()
-                        .getInteraction()
-                        .getMember()
-                        .map(member -> member.getRoleIds().stream()
-                                .anyMatch(roleId -> roleId.asString().equals(configuredRoleId)))
-                        .orElse(false);
+    private Mono<Boolean> isAuthorized(CommandContext ctx, String configuredRoleId) {
         return ctx.getEvent()
                 .getInteraction()
                 .getMember()
-                .map(member -> member.getBasePermissions()
-                        .map(permissions -> permissions.contains(Permission.ADMINISTRATOR) || hasMemberOfTheWeekRole)
-                        .defaultIfEmpty(hasMemberOfTheWeekRole))
+                .map(member -> member.getRoles()
+                        .any(role -> isModeratorRole(role)
+                                || (configuredRoleId != null
+                                        && role.getId().asString().equals(configuredRoleId)))
+                        .flatMap(hasAllowedRole -> member.getBasePermissions()
+                                .map(permissions -> permissions.contains(Permission.ADMINISTRATOR) || hasAllowedRole)
+                                .defaultIfEmpty(hasAllowedRole)))
                 .orElse(Mono.just(false));
+    }
+
+    private static boolean isModeratorRole(Role role) {
+        return "mod".equalsIgnoreCase(role.getName()) || "moderator".equalsIgnoreCase(role.getName());
     }
 
     private Mono<?> handleApply(CommandContext ctx) {
