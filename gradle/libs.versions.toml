@@ -1,5 +1,5 @@
 [versions]
-springBoot = "4.2.0"
+springBoot = "4.2.1"
 springDependencyManagement = "1.1.7"
 spotless = "8.12.0"
 sentry = "8.67.0"
